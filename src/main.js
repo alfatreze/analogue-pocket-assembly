@@ -35,7 +35,16 @@ controls.target.set(0, 0, 0);
 
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
-composer.addPass(new GTAOPass(scene, camera, 1, 1));
+const ambientOcclusion = new GTAOPass(scene, camera, 1, 1, undefined, {
+  radius: 0.035,
+  distanceExponent: 1.25,
+  thickness: 0.08,
+  distanceFallOff: 0.12,
+  scale: 1.15,
+  samples: 16,
+});
+ambientOcclusion.blendIntensity = 0.9;
+composer.addPass(ambientOcclusion);
 composer.addPass(new OutputPass());
 
 scene.add(new THREE.HemisphereLight(0xe9fff4, 0x252c2a, 0.62));
