@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#101718" />
+    <meta name="description" content="Explore the Analogue Pocket assembly in 3D." />
+    <title>Analogue Pocket — Assembly</title>
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="topbar">
+        <a class="wordmark" href="./" aria-label="Tau Objects home"><span class="tau-mark">τ</span><span>TAU / OBJECTS</span></a>
+        <span class="topbar-note">POCKET ASSEMBLY</span>
+      </header>
+
+      <section class="workbench" aria-label="Interactive 3D model">
+        <div class="scene-panel">
+          <canvas id="scene-canvas" aria-label="Interactive 3D model. Drag to rotate and scroll to zoom."></canvas>
+          <div class="scene-heading">
+            <span class="eyebrow">ANALOGUE POCKET</span>
+            <h1>Inside the assembly.</h1>
+          </div>
+          <div class="scene-foot">
+            <span class="scene-status" id="scene-status" role="status" aria-live="polite">Loading model…</span>
+            <button class="quiet-button" id="reset-view" type="button">Reset view</button>
+          </div>
+          <div class="drag-hint" aria-hidden="true"><span></span> DRAG TO ROTATE</div>
+        </div>
+
+        <aside class="controls-panel" aria-label="Model controls">
+          <div class="control-block focus-block">
+            <div class="control-title"><span>FOCUS VIEW</span><span class="control-value" id="focus-value">POCKET</span></div>
+            <div class="segmented" role="group" aria-label="Focus model view">
+              <button type="button" class="segment is-active" data-focus="pocket" aria-pressed="true">Pocket</button>
+              <button type="button" class="segment" data-focus="gba" aria-pressed="false">GBA</button>
+              <button type="button" class="segment" data-focus="gb" aria-pressed="false">GB</button>
+            </div>
+          </div>
+
+          <div class="control-block">
+            <div class="control-title"><span id="assembly-title">ASSEMBLY · POCKET</span><span class="control-value" id="assembly-value">DISASSEMBLED</span></div>
+            <button class="primary-button" id="assembly-toggle" type="button" aria-pressed="true">Assemble Pocket</button>
+          </div>
+
+          <div class="control-block">
+            <div class="control-title"><span>SWAP CARTRIDGE</span><span class="control-value" id="cart-value">GBA</span></div>
+            <div class="segmented" role="group" aria-label="Swap cartridge in Pocket view">
+              <button type="button" class="segment is-active" data-cart="gba" aria-pressed="true">GBA</button>
+              <button type="button" class="segment" data-cart="gb" aria-pressed="false">Game Boy</button>
+            </div>
+          </div>
+
+          <div class="downloads-block">
+            <div class="control-title"><span>DOWNLOAD MODEL</span><span class="control-value">SOURCE FILES</span></div>
+            <div class="segmented download-segments" role="group" aria-label="Download model file">
+              <a class="segment is-active" href="./downloads/Analogue-Pocket.step" download>STEP</a>
+              <a class="segment" href="./downloads/Analogue-Pocket.blend" download>BLENDER</a>
+              <a class="segment" href="./downloads/Analogue-Pocket.glb" download>GLB</a>
+            </div>
+          </div>
+        </aside>
+      </section>
+      <footer class="page-foot"><span>TAU — OBJECTS</span><span>DRAG · ROTATE · EXPLORE</span></footer>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
