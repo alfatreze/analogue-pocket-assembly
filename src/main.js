@@ -2,9 +2,11 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import './style.css';
 
@@ -21,9 +23,9 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 const pmrem = new THREE.PMREMGenerator(renderer);
 const studio = new RoomEnvironment();
-scene.environment = pmrem.fromScene(studio, 0.04).texture;
+const fallbackEnvironment = pmrem.fromScene(studio, 0.04);
+scene.environment = fallbackEnvironment.texture;
 studio.dispose();
-pmrem.dispose();
 
 const camera = new THREE.PerspectiveCamera(30, 1, 0.005, 100);
 const controls = new OrbitControls(camera, canvas);
@@ -45,9 +47,12 @@ const ambientOcclusion = new GTAOPass(scene, camera, 1, 1, undefined, {
 });
 ambientOcclusion.blendIntensity = 0.9;
 composer.addPass(ambientOcclusion);
+const smaaPass = new SMAAPass(1, 1);
+composer.addPass(smaaPass);
 composer.addPass(new OutputPass());
 
-scene.add(new THREE.HemisphereLight(0xe9fff4, 0x252c2a, 0.62));
+const hemisphere = new THREE.HemisphereLight(0xe9fff4, 0x252c2a, 0.62);
+scene.add(hemisphere);
 const keyLight = new THREE.DirectionalLight(0xfff6e8, 2.4);
 keyLight.position.set(-0.22, 0.28, 0.30);
 keyLight.castShadow = true;
@@ -80,6 +85,157 @@ scene.add(ground);
 
 const loader = new GLTFLoader();
 const basePath = import.meta.env.BASE_URL;
+const lightingEnvironments = {
+  studio: {
+    title: 'Studio',
+    caption: 'Soft neutral product light',
+    file: 'studio-small-03.hdr',
+    rotation: 0.35,
+    intensity: 1.05,
+    exposure: 0.88,
+    sky: '#e9fff4', ground: '#252c2a', hemi: 0.62,
+    key: '#fff6e8', keyPower: 2.4,
+    cool: '#c6d8ff', coolPower: 0.72,
+    soft: '#d5f1bd', softPower: 0.28,
+  },
+  neon: {
+    title: 'Neon',
+    caption: 'Saturated violet and cyan reflections',
+    file: 'colorful-studio.hdr',
+    rotation: 1.2,
+    intensity: 0.9,
+    exposure: 0.82,
+    sky: '#d8d4ff', ground: '#231b2d', hemi: 0.46,
+    key: '#ff9bd7', keyPower: 1.55,
+    cool: '#74c8ff', coolPower: 1.2,
+    soft: '#9bffd4', softPower: 0.52,
+  },
+  sunset: {
+    title: 'Sunset',
+    caption: 'Warm amber daylight and long highlights',
+    file: 'venice-sunset.hdr',
+    rotation: -0.7,
+    intensity: 0.85,
+    exposure: 0.86,
+    sky: '#ffe1bb', ground: '#34251f', hemi: 0.52,
+    key: '#ffbd83', keyPower: 2.55,
+    cool: '#9cbaff', coolPower: 0.36,
+    soft: '#ffd281', softPower: 0.48,
+  },
+};
+const environmentTargets = new Map();
+const environmentLoads = new Map();
+let selectedEnvironment = 'studio';
+function loadEnvironment(id) {
+  if (environmentTargets.has(id)) {
+    const target = environmentTargets.get(id);
+    scene.environment = target.texture;
+    return Promise.resolve(target);
+  }
+  if (environmentLoads.has(id)) return environmentLoads.get(id);
+  const load = new RGBELoader().loadAsync(`${basePath}environments/${lightingEnvironments[id].file}`).then(hdr => {
+    hdr.mapping = THREE.EquirectangularReflectionMapping;
+    const target = pmrem.fromEquirectangular(hdr);
+    hdr.dispose();
+    environmentTargets.set(id, target);
+    if (selectedEnvironment === id) scene.environment = target.texture;
+    return target;
+  }).finally(() => environmentLoads.delete(id));
+  environmentLoads.set(id, load);
+  return load;
+}
+function setLightingEnvironment(id) {
+  selectedEnvironment = id;
+  const preset = lightingEnvironments[id];
+  document.querySelectorAll('[data-environment]').forEach(button => {
+    const active = button.dataset.environment === id;
+    button.classList.toggle('is-active', active);
+    button.setAttribute('aria-pressed', String(active));
+    button.setAttribute('aria-busy', String(active && !environmentTargets.has(id)));
+  });
+  document.querySelector('#environment-value').textContent = preset.title.toUpperCase();
+  document.querySelector('#environment-caption').textContent = preset.caption;
+  scene.environmentIntensity = preset.intensity;
+  scene.environmentRotation.set(0, preset.rotation, 0);
+  renderer.toneMappingExposure = preset.exposure;
+  hemisphere.color.set(preset.sky);
+  hemisphere.groundColor.set(preset.ground);
+  hemisphere.intensity = preset.hemi;
+  keyLight.color.set(preset.key);
+  keyLight.intensity = preset.keyPower;
+  coolFill.color.set(preset.cool);
+  coolFill.intensity = preset.coolPower;
+  softFill.color.set(preset.soft);
+  softFill.intensity = preset.softPower;
+  loadEnvironment(id).then(() => {
+    if (selectedEnvironment === id) {
+      document.querySelectorAll('[data-environment]').forEach(button => button.setAttribute('aria-busy', 'false'));
+    }
+  }).catch(error => {
+    console.error(`Unable to load ${preset.title} HDR environment`, error);
+    if (selectedEnvironment === id) {
+      document.querySelectorAll('[data-environment]').forEach(button => button.setAttribute('aria-busy', 'false'));
+      setStatus(`${preset.title} HDR unavailable · using studio fallback`);
+    }
+  });
+}
+document.querySelectorAll('[data-environment]').forEach(button => {
+  button.addEventListener('click', () => setLightingEnvironment(button.dataset.environment));
+});
+setLightingEnvironment(selectedEnvironment);
+
+const qualityProfiles = {
+  performance: { pixelRatio: 1, samples: 8, aoScale: 0.8, aoBlend: 0.72, shadowSize: 1024 },
+  balanced: { pixelRatio: 1.5, samples: 16, aoScale: 1.15, aoBlend: 0.9, shadowSize: 2048 },
+  high: { pixelRatio: 2, samples: 32, aoScale: 1.3, aoBlend: 1, shadowSize: 4096 },
+};
+function setQuality(id) {
+  const profile = qualityProfiles[id];
+  document.querySelectorAll('[data-quality]').forEach(button => {
+    const active = button.dataset.quality === id;
+    button.classList.toggle('is-active', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
+  document.querySelector('#quality-value').textContent = id.toUpperCase();
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, profile.pixelRatio));
+  ambientOcclusion.updateGtaoMaterial({ samples: profile.samples, scale: profile.aoScale });
+  ambientOcclusion.blendIntensity = profile.aoBlend;
+  if (keyLight.shadow.mapSize.width !== profile.shadowSize) {
+    keyLight.shadow.map?.dispose();
+    keyLight.shadow.map = null;
+    keyLight.shadow.mapSize.set(profile.shadowSize, profile.shadowSize);
+    keyLight.shadow.needsUpdate = true;
+  }
+  resize();
+}
+document.querySelectorAll('[data-quality]').forEach(button => {
+  button.addEventListener('click', () => setQuality(button.dataset.quality));
+});
+setQuality('balanced');
+document.querySelector('#antialias-toggle').addEventListener('change', event => {
+  smaaPass.enabled = event.currentTarget.checked;
+});
+
+const tabs = [...document.querySelectorAll('[role="tab"]')];
+tabs.forEach(tab => tab.addEventListener('click', () => {
+  tabs.forEach(candidate => {
+    const active = candidate === tab;
+    candidate.setAttribute('aria-selected', String(active));
+    candidate.tabIndex = active ? 0 : -1;
+    candidate.classList.toggle('is-active', active);
+    document.querySelector(`#${candidate.getAttribute('aria-controls')}`).hidden = !active;
+  });
+}));
+tabs.forEach((tab, index) => tab.addEventListener('keydown', event => {
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+  event.preventDefault();
+  const nextIndex = event.key === 'Home' ? 0
+    : event.key === 'End' ? tabs.length - 1
+      : (index + (event.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length;
+  tabs[nextIndex].focus();
+  tabs[nextIndex].click();
+}));
+
 const scopeNames = { pocket: 'Pocket', gba: 'GBA', gb: 'GB' };
 const pose = { pocket: 0, gba: 0, gb: 0 };
 const targetPose = { ...pose };

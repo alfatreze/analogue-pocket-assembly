@@ -32,6 +32,11 @@
         </div>
 
         <aside class="controls-panel" aria-label="Model controls">
+          <div class="control-tabs segmented" role="tablist" aria-label="Control categories">
+            <button class="control-tab segment is-active" id="explore-tab" role="tab" type="button" aria-selected="true" aria-controls="explore-panel">Explore</button>
+            <button class="control-tab segment" id="technical-tab" role="tab" type="button" aria-selected="false" aria-controls="technical-panel" tabindex="-1">Technical</button>
+          </div>
+          <section class="tab-panel" id="explore-panel" role="tabpanel" aria-labelledby="explore-tab">
           <div class="control-block focus-block">
             <div class="control-title"><span>FOCUS VIEW</span><span class="control-value" id="focus-value">POCKET</span></div>
             <div class="segmented" role="group" aria-label="Focus model view">
@@ -42,8 +47,8 @@
           </div>
 
           <div class="control-block">
-            <div class="control-title"><span id="assembly-title">ASSEMBLY · POCKET</span><span class="control-value" id="assembly-value">DISASSEMBLED</span></div>
-            <button class="primary-button" id="assembly-toggle" type="button" aria-pressed="true">Assemble Pocket</button>
+            <div class="control-title"><span id="assembly-title">ASSEMBLY · POCKET</span><span class="control-value" id="assembly-value">ASSEMBLED</span></div>
+            <button class="primary-button" id="assembly-toggle" type="button" aria-pressed="false">Disassemble Pocket</button>
           </div>
 
           <div class="control-block">
@@ -52,6 +57,16 @@
               <button type="button" class="segment is-active" data-cart="gba" aria-pressed="true">GBA</button>
               <button type="button" class="segment" data-cart="gb" aria-pressed="false">Game Boy</button>
             </div>
+          </div>
+
+          <div class="control-block">
+            <div class="control-title"><span>LIGHTING ENVIRONMENT</span><span class="control-value" id="environment-value">STUDIO</span></div>
+            <div class="segmented environment-segments" role="group" aria-label="Choose lighting environment">
+              <button type="button" class="segment is-active" data-environment="studio" aria-pressed="true">Studio</button>
+              <button type="button" class="segment" data-environment="neon" aria-pressed="false">Neon</button>
+              <button type="button" class="segment" data-environment="sunset" aria-pressed="false">Sunset</button>
+            </div>
+            <p class="environment-caption" id="environment-caption">Soft neutral product light</p>
           </div>
 
           <div class="control-block material-block">
@@ -66,7 +81,19 @@
             </div>
             <div class="material-swatches" id="material-swatches" role="group" aria-label="Pocket color options"></div>
           </div>
+          </section>
 
+          <section class="tab-panel" id="technical-panel" role="tabpanel" aria-labelledby="technical-tab" hidden>
+            <div class="control-block quality-block">
+              <div class="control-title"><span>RENDER QUALITY</span><span class="control-value" id="quality-value">BALANCED</span></div>
+              <div class="segmented" role="group" aria-label="Rendering quality">
+                <button class="segment" type="button" data-quality="performance" aria-pressed="false">Performance</button>
+                <button class="segment is-active" type="button" data-quality="balanced" aria-pressed="true">Balanced</button>
+                <button class="segment" type="button" data-quality="high" aria-pressed="false">High</button>
+              </div>
+              <p class="quality-caption">Adjusts display resolution, ambient occlusion, and shadows.</p>
+              <label class="quality-toggle"><span><strong>Edge smoothing</strong><small>Native MSAA + SMAA post-process</small></span><input id="antialias-toggle" type="checkbox" checked><span class="toggle-track" aria-hidden="true"></span></label>
+            </div>
           <div class="downloads-block">
             <div class="control-title"><span>DOWNLOAD MODEL</span><span class="control-value">SOURCE FILES</span></div>
             <div class="download-menu">
@@ -81,6 +108,7 @@
               </div>
             </div>
           </div>
+          </section>
         </aside>
       </section>
       <footer class="page-foot"><span>TAU — OBJECTS</span><span>DRAG · ROTATE · EXPLORE</span></footer>
