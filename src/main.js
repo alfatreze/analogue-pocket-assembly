@@ -582,7 +582,43 @@ try {
     const isPocketMesh = componentRoot !== gbaRoot && componentRoot !== gbRoot;
     if (node.material) {
       const refineMaterial = source => {
-        if (source.name === 'Optical cover glass') source.roughness = 0.035;
+        if (source.name === 'Glass underside • printed aperture') {
+          // The transmission mask is white over the clear window and black over the ink.
+          const ink = new THREE.MeshBasicMaterial({
+            name: source.name, map: source.map, alphaMap: source.transmissionMap,
+            alphaTest: 0.5, side: THREE.DoubleSide,
+          });
+          ink.onBeforeCompile = shader => {
+            shader.fragmentShader = shader.fragmentShader.replace('#include <alphamap_fragment>',
+              `float windowCoverage = texture2D(alphaMap, vAlphaMapUv).r;
+               diffuseColor.a *= 1.0 - windowCoverage;
+               diffuseColor.rgb = max(vec3(0.0), diffuseColor.rgb - vec3(windowCoverage));`);
+          };
+          return ink;
+        }
+        if (source.name === 'Inactive LCD polarizer') {
+          return new THREE.MeshBasicMaterial({name: source.name, color: 0x030303});
+        }
+        if (node.name === 'Display_shield' || node.name === 'Display shield') {
+          // The metal carrier remains visible on teardown. Its LCD-facing surface is black-backed.
+          const carrier = source.clone();
+          carrier.onBeforeCompile = shader => {
+            shader.vertexShader = 'varying float vPanelFacing;\n' + shader.vertexShader
+              .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n vPanelFacing = normal.y;');
+            shader.fragmentShader = 'varying float vPanelFacing;\n' + shader.fragmentShader
+              .replace('#include <opaque_fragment>', 'if (vPanelFacing > 0.9) outgoingLight = vec3(0.0005);\n#include <opaque_fragment>');
+          };
+          return carrier;
+        }
+        if (source.name === 'Optical cover glass') {
+          // A parallel cover over a flat LCD adds a reflection to the directly visible pixels.
+          // Sampling the rough-transmission framebuffer here blurred the lettering twice.
+          return new THREE.MeshPhysicalMaterial({
+            name: source.name, color: 0x000000, roughness: 0.035, ior: 1.5,
+            transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+            opacity: 0.6, side: THREE.FrontSide,
+          });
+        }
         for (const tex of [source.map, source.normalMap, source.roughnessMap, source.metalnessMap, source.emissiveMap]) {
           if (tex?.image && tex.generateMipmaps && tex.anisotropy !== anisotropy) {
             tex.anisotropy = anisotropy;
