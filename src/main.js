@@ -74,6 +74,51 @@ const basePath = import.meta.env.BASE_URL;
 const scopeNames = { pocket: 'Pocket', gba: 'GBA', gb: 'GB' };
 const pose = { pocket: 1, gba: 0, gb: 0 };
 const targetPose = { ...pose };
+const materialFamilies = {
+  standard: [
+    { id: 'black', name: 'Black', color: '#191b1d' },
+    { id: 'white', name: 'White', color: '#e5e6e4' },
+  ],
+  classic: [
+    { id: 'classic-blue', name: 'Blue', color: '#4c719a' },
+    { id: 'classic-green', name: 'Green', color: '#4e805e' },
+    { id: 'classic-indigo', name: 'Indigo', color: '#49447f' },
+    { id: 'classic-orange', name: 'Orange', color: '#d5783a' },
+    { id: 'classic-pink', name: 'Pink', color: '#cf6385' },
+    { id: 'classic-red', name: 'Red', color: '#bd3d3e' },
+    { id: 'classic-silver', name: 'Silver', color: '#aeb4b7' },
+    { id: 'classic-yellow', name: 'Yellow', color: '#d9b94c' },
+  ],
+  gbc: [
+    { id: 'gbc-berry', name: 'Berry', color: '#a23968' },
+    { id: 'gbc-dandelion', name: 'Dandelion', color: '#e5be35' },
+    { id: 'gbc-grape', name: 'Grape', color: '#67449a' },
+    { id: 'gbc-gold', name: 'Gold', color: '#b69a32' },
+    { id: 'gbc-kiwi', name: 'Kiwi', color: '#8fae43' },
+    { id: 'gbc-teal', name: 'Teal', color: '#338595' },
+  ],
+  transparent: [
+    { id: 'clear', name: 'Clear', color: '#f4fbf8', transmission: 0.92, roughness: 0.2, ior: 1.54, thickness: 0.008, clearcoat: 0.72, clearcoatRoughness: 0.08, envMapIntensity: 2.05 },
+    { id: 'smoke', name: 'Smoke', color: '#536168', transmission: 0.2, roughness: 0.22 },
+    { id: 'transparent-red', name: 'Red', color: '#b63845', transmission: 0.3, roughness: 0.2 },
+    { id: 'transparent-blue', name: 'Blue', color: '#286196', transmission: 0.3, roughness: 0.2 },
+    { id: 'transparent-orange', name: 'Orange', color: '#cf6d2b', transmission: 0.3, roughness: 0.2 },
+    { id: 'transparent-green', name: 'Green', color: '#2b855b', transmission: 0.3, roughness: 0.2 },
+    { id: 'transparent-purple', name: 'Purple', color: '#7048a0', transmission: 0.3, roughness: 0.2 },
+  ],
+  aluminum: [
+    { id: 'natural', name: 'Natural', color: '#c0c3c2', metalness: 0.74, roughness: 0.28 },
+    { id: 'noir', name: 'Noir', color: '#34383a', metalness: 0.74, roughness: 0.28 },
+    { id: 'aluminum-black', name: 'Black', color: '#242628', metalness: 0.74, roughness: 0.28 },
+    { id: 'aluminum-indigo', name: 'Indigo', color: '#484258', metalness: 0.74, roughness: 0.28 },
+  ],
+  glow: [
+    { id: 'glow', name: 'Glow in the Dark', color: '#c3d69e', emissive: '#57834a' },
+  ],
+};
+let selectedMaterial = 'black';
+let selectedFamily = 'standard';
+let pocketShellMaterials = [];
 let modelRoot;
 let modelGroup;
 let mixer;
@@ -84,6 +129,9 @@ let gbRoot;
 let focus = 'pocket';
 let currentCart = 'gba';
 let currentBounds = new THREE.Box3();
+let cameraTransition = null;
+let userIsInteracting = false;
+let lastCameraInteraction = performance.now();
 
 function resize() {
   const rect = canvas.getBoundingClientRect();
@@ -126,7 +174,7 @@ function visibleRoots() {
   if (!modelRoot) return [];
   return assemblyRoots.filter(root => root.visible);
 }
-function fitFocusedView() {
+function fitFocusedView(animate = false) {
   modelGroup?.updateMatrixWorld(true);
   const visible = visibleRoots();
   currentBounds.makeEmpty();
@@ -137,13 +185,28 @@ function fitFocusedView() {
   const distance = Math.max(radius * 3.2, 0.09);
   controls.minDistance = Math.max(radius * 1.15, 0.03);
   controls.maxDistance = Math.max(radius * 8, 0.35);
-  camera.position.copy(center).add(new THREE.Vector3(0.21, 0.14, 0.94).normalize().multiplyScalar(distance));
+  const destination = center.clone().add(new THREE.Vector3(0.21, 0.14, 0.94).normalize().multiplyScalar(distance));
+  if (animate && modelRoot) {
+    cameraTransition = {
+      fromPosition: camera.position.clone(),
+      fromTarget: controls.target.clone(),
+      toPosition: destination,
+      toTarget: center,
+      duration: 1.25,
+      elapsed: 0,
+      lift: Math.max(radius * 0.42, 0.025),
+    };
+    controls.autoRotate = false;
+  } else {
+    camera.position.copy(destination);
+    controls.target.copy(center);
+    controls.update();
+  }
   camera.up.set(0, 1, 0);
-  controls.target.copy(center);
-  controls.update();
+  lastCameraInteraction = performance.now();
   ground.position.y = currentBounds.min.y - Math.max(0.004, radius * 0.05);
 }
-function applyVisibility() {
+function applyVisibility(animate = false) {
   if (!modelRoot) return;
   for (const root of assemblyRoots) {
     const isGba = root === gbaRoot;
@@ -154,19 +217,19 @@ function applyVisibility() {
       root.visible = focus === 'gba' ? isGba : isGb;
     }
   }
-  fitFocusedView();
+  fitFocusedView(animate);
 }
 function setFocus(next) {
   focus = next;
   if (next === 'gba' || next === 'gb') currentCart = next;
-  applyVisibility();
+  applyVisibility(true);
   applyControlState();
   setStatus(`${scopeNames[next]} view · ${targetPose[next] > 0.5 ? 'disassembled' : 'assembled'}`);
 }
 function setCart(next) {
   currentCart = next;
   if (focus !== 'pocket') focus = next;
-  applyVisibility();
+  applyVisibility(true);
   applyControlState();
   setStatus(`${next === 'gba' ? 'GBA' : 'Game Boy'} cartridge selected`);
 }
@@ -179,7 +242,89 @@ function toggleAssembly() {
 document.querySelector('#assembly-toggle').addEventListener('click', toggleAssembly);
 document.querySelectorAll('[data-focus]').forEach(button => button.addEventListener('click', () => setFocus(button.dataset.focus)));
 document.querySelectorAll('[data-cart]').forEach(button => button.addEventListener('click', () => setCart(button.dataset.cart)));
-document.querySelector('#reset-view').addEventListener('click', fitFocusedView);
+document.querySelector('#reset-view').addEventListener('click', () => fitFocusedView(true));
+
+const familyButtons = [...document.querySelectorAll('[data-family]')];
+const materialSwatches = document.querySelector('#material-swatches');
+function applyPocketMaterial(material) {
+  selectedMaterial = material.id;
+  for (const shell of pocketShellMaterials) {
+    shell.color.set(material.color);
+    shell.metalness = material.metalness ?? 0;
+    shell.roughness = material.roughness ?? 0.29;
+    shell.transmission = material.transmission ?? 0.025;
+    shell.ior = material.ior ?? 1.48;
+    shell.thickness = material.thickness ?? 0.002;
+    shell.clearcoat = material.clearcoat ?? (material.metalness ? 0.2 : 0.34);
+    shell.clearcoatRoughness = material.clearcoatRoughness ?? 0.17;
+    shell.emissive.set(material.emissive ?? '#000000');
+    shell.emissiveIntensity = material.emissive ? 0.16 : 0;
+    shell.envMapIntensity = material.envMapIntensity ?? (material.metalness ? 1.4 : 1.25);
+  }
+  document.querySelector('#material-value').textContent = material.name.toUpperCase();
+  materialSwatches.querySelectorAll('[data-material]').forEach(button => {
+    const active = button.dataset.material === selectedMaterial;
+    button.classList.toggle('is-active', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
+}
+function renderMaterialSwatches() {
+  materialSwatches.replaceChildren();
+  familyButtons.forEach(button => {
+    const active = button.dataset.family === selectedFamily;
+    button.classList.toggle('is-active', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
+  for (const material of materialFamilies[selectedFamily]) {
+    const button = document.createElement('button');
+    button.className = 'material-swatch';
+    button.type = 'button';
+    button.dataset.material = material.id;
+    button.setAttribute('aria-label', material.name);
+    button.setAttribute('aria-pressed', 'false');
+    button.title = material.name;
+    button.style.setProperty('--swatch-color', material.color);
+    button.addEventListener('click', () => applyPocketMaterial(material));
+    materialSwatches.append(button);
+  }
+  const selected = materialFamilies[selectedFamily].find(material => material.id === selectedMaterial) || materialFamilies[selectedFamily][0];
+  applyPocketMaterial(selected);
+}
+familyButtons.forEach(button => button.addEventListener('click', () => {
+  selectedFamily = button.dataset.family;
+  renderMaterialSwatches();
+}));
+renderMaterialSwatches();
+
+const downloadToggle = document.querySelector('#download-menu-toggle');
+const downloadOptions = document.querySelector('#download-options');
+const primaryDownload = document.querySelector('#primary-download');
+downloadToggle.addEventListener('click', () => {
+  const open = downloadToggle.getAttribute('aria-expanded') !== 'true';
+  downloadToggle.setAttribute('aria-expanded', String(open));
+  downloadOptions.hidden = !open;
+});
+downloadOptions.querySelectorAll('[role="menuitem"]').forEach(option => {
+  option.addEventListener('click', () => {
+    primaryDownload.href = option.href;
+    primaryDownload.setAttribute('download', '');
+    primaryDownload.textContent = `Download ${option.querySelector('span').textContent}`;
+    downloadToggle.setAttribute('aria-expanded', 'false');
+    downloadOptions.hidden = true;
+  });
+});
+document.addEventListener('pointerdown', event => {
+  if (!event.target.closest('.download-menu')) {
+    downloadToggle.setAttribute('aria-expanded', 'false');
+    downloadOptions.hidden = true;
+  }
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape') {
+    downloadToggle.setAttribute('aria-expanded', 'false');
+    downloadOptions.hidden = true;
+  }
+});
 
 try {
   const gltf = await loader.loadAsync(`${basePath}scene/analogue-pocket-animated.glb`);
@@ -188,23 +333,33 @@ try {
   assemblyRoots = [...modelGroup.children];
   gbaRoot = assemblyRoots.find(root => root.name.startsWith('GBA_cartridge_'));
   gbRoot = assemblyRoots.find(root => root.name.startsWith('GB_cartridge_'));
+  for (const cartRoot of [gbaRoot, gbRoot]) {
+    if (!cartRoot) continue;
+    cartRoot.rotation.y += Math.PI;
+    cartRoot.scale.setScalar(0.9);
+  }
   modelRoot.traverse(node => {
     if (!node.isMesh) return;
     node.castShadow = true;
     node.receiveShadow = true;
+    let componentRoot = node;
+    while (componentRoot.parent && componentRoot.parent !== modelGroup) componentRoot = componentRoot.parent;
+    const isPocketMesh = componentRoot !== gbaRoot && componentRoot !== gbRoot;
     if (node.material) {
       const refineMaterial = source => {
         source.envMapIntensity = source.envMapIntensity ?? 1;
-        if (source.name === 'Translucent smoke polycarbonate') {
+        if (isPocketMesh && source.name === 'Translucent smoke polycarbonate') {
           const physical = new THREE.MeshPhysicalMaterial().copy(source);
           physical.clearcoat = 0.34;
           physical.clearcoatRoughness = 0.17;
-          physical.transmission = 0.03;
+          // Keep the source shell's transmission/IOR as a baseline. The selected
+          // material preset is applied after cloning and may override these.
+          physical.transmission = source.transmission ?? 0.92;
           physical.thickness = 0.002;
-          physical.ior = 1.48;
-          physical.color.multiplyScalar(0.58);
+          physical.ior = source.ior ?? 1.54;
           physical.envMapIntensity = 1.25;
           physical.needsUpdate = true;
+          pocketShellMaterials.push(physical);
           return physical;
         }
         source.needsUpdate = true;
@@ -215,6 +370,7 @@ try {
         : refineMaterial(node.material);
     }
   });
+  applyPocketMaterial(materialFamilies[selectedFamily].find(material => material.id === selectedMaterial) || materialFamilies[selectedFamily][0]);
   scene.add(modelRoot);
 
   mixer = new THREE.AnimationMixer(modelRoot);
@@ -230,7 +386,7 @@ try {
     for (const action of clipsByScope[group]) action.time = pose[group] * action.getClip().duration;
   }
   mixer.update(0);
-  applyVisibility();
+  applyVisibility(false);
   applyControlState();
   resize();
   setStatus('Pocket · exploded view');
@@ -240,6 +396,21 @@ try {
 }
 
 const clock = new THREE.Clock();
+controls.autoRotate = false;
+controls.autoRotateSpeed = 0.22;
+controls.addEventListener('start', () => {
+  userIsInteracting = true;
+  cameraTransition = null;
+  controls.autoRotate = false;
+  lastCameraInteraction = performance.now();
+});
+controls.addEventListener('change', () => {
+  if (!userIsInteracting && !cameraTransition && !controls.autoRotate) lastCameraInteraction = performance.now();
+});
+controls.addEventListener('end', () => {
+  userIsInteracting = false;
+  lastCameraInteraction = performance.now();
+});
 function frame() {
   requestAnimationFrame(frame);
   const delta = Math.min(clock.getDelta(), 0.05);
@@ -256,7 +427,22 @@ function frame() {
     }
     mixer.update(0);
   }
-  if (refitAfterAnimation) fitFocusedView();
+  if (refitAfterAnimation) fitFocusedView(true);
+  if (cameraTransition) {
+    cameraTransition.elapsed += delta;
+    const progress = Math.min(cameraTransition.elapsed / cameraTransition.duration, 1);
+    const eased = progress < 0.5 ? 4 * progress ** 3 : 1 - Math.pow(-2 * progress + 2, 3) / 2;
+    camera.position.lerpVectors(cameraTransition.fromPosition, cameraTransition.toPosition, eased);
+    camera.position.y += Math.sin(progress * Math.PI) * cameraTransition.lift;
+    controls.target.lerpVectors(cameraTransition.fromTarget, cameraTransition.toTarget, eased);
+    controls.update();
+    if (progress === 1) {
+      cameraTransition = null;
+      lastCameraInteraction = performance.now();
+    }
+  } else if (!userIsInteracting && performance.now() - lastCameraInteraction > 2600) {
+    controls.autoRotate = true;
+  }
   controls.update();
   composer.render();
 }

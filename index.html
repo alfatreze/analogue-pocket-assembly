@@ -11,7 +11,10 @@
     <main class="app-shell">
       <header class="topbar">
         <a class="wordmark" href="./" aria-label="Tau Objects home"><span class="tau-mark">τ</span><span>TAU / OBJECTS</span></a>
-        <span class="topbar-note">POCKET ASSEMBLY</span>
+        <div class="topbar-actions">
+          <span class="topbar-note">POCKET ASSEMBLY</span>
+          <a class="github-link" href="https://github.com/alfatreze/analogue-pocket-assembly" target="_blank" rel="noreferrer">GITHUB ↗</a>
+        </div>
       </header>
 
       <section class="workbench" aria-label="Interactive 3D model">
@@ -51,12 +54,31 @@
             </div>
           </div>
 
+          <div class="control-block material-block">
+            <div class="control-title"><span>POCKET MATERIAL</span><span class="control-value" id="material-value">BLACK</span></div>
+            <div class="segmented material-families" id="material-family" role="group" aria-label="Pocket material family">
+              <button class="segment is-active" type="button" data-family="standard" aria-pressed="true">Original</button>
+              <button class="segment" type="button" data-family="classic" aria-pressed="false">Classic</button>
+              <button class="segment" type="button" data-family="gbc" aria-pressed="false">GBC</button>
+              <button class="segment" type="button" data-family="transparent" aria-pressed="false">Clear</button>
+              <button class="segment" type="button" data-family="aluminum" aria-pressed="false">Aluminum</button>
+              <button class="segment" type="button" data-family="glow" aria-pressed="false">Glow</button>
+            </div>
+            <div class="material-swatches" id="material-swatches" role="group" aria-label="Pocket color options"></div>
+          </div>
+
           <div class="downloads-block">
             <div class="control-title"><span>DOWNLOAD MODEL</span><span class="control-value">SOURCE FILES</span></div>
-            <div class="segmented download-segments" role="group" aria-label="Download model file">
-              <a class="segment is-active" href="./downloads/Analogue-Pocket.step" download>STEP</a>
-              <a class="segment" href="./downloads/Analogue-Pocket.blend" download>BLENDER</a>
-              <a class="segment" href="./downloads/Analogue-Pocket.glb" download>GLB</a>
+            <div class="download-menu">
+              <div class="download-split">
+                <a class="download-primary" id="primary-download" href="./downloads/Analogue-Pocket.step" download>Download STEP</a>
+                <button class="download-chevron" id="download-menu-toggle" type="button" aria-label="Choose download format" aria-haspopup="true" aria-expanded="false">⌄</button>
+              </div>
+              <div class="download-options" id="download-options" role="menu" hidden>
+                <a role="menuitem" href="./downloads/Analogue-Pocket.step" download><span>STEP</span><small>CAD exchange model</small></a>
+                <a role="menuitem" href="./downloads/Analogue-Pocket.blend" download><span>BLENDER</span><small>Animated scene</small></a>
+                <a role="menuitem" href="./downloads/Analogue-Pocket.glb" download><span>GLB</span><small>Animated web model</small></a>
+              </div>
             </div>
           </div>
         </aside>
