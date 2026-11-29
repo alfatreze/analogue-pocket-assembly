@@ -10,7 +10,6 @@ import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import gbaUrl from '../models/Game Boy Advance/Game Boy Advance animated.glb?url';
 import gbUrl from '../models/Game Boy/Game Boy animated.glb?url';
-import sdUrl from '../models/microSD/microSD animated.glb?url';
 import './style.css';
 
 const canvas = document.querySelector('#scene-canvas');
@@ -24,9 +23,6 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.VSMShadowMap;
 
 const scene = new THREE.Scene();
-let traceDirty = true;
-let tracer;
-let traceEnabled = false;
 const pmrem = new THREE.PMREMGenerator(renderer);
 const studio = new RoomEnvironment();
 const fallbackEnvironment = pmrem.fromScene(studio, 0.04);
@@ -42,7 +38,8 @@ controls.maxDistance = 1.2;
 controls.target.set(0, 0, 0);
 
 const composer = new EffectComposer(renderer);
-composer.addPass(new RenderPass(scene, camera));
+const beautyPass = new RenderPass(scene, camera);
+composer.addPass(beautyPass);
 const ambientOcclusion = new GTAOPass(scene, camera, 1, 1, undefined, {
   radius: 0.0035,
   distanceExponent: 1.25,
@@ -143,7 +140,6 @@ function loadEnvironment(id) {
   const load = new HDRLoader().loadAsync(`${basePath}environments/${lightingEnvironments[id].file}`).then(hdr => {
     hdr.mapping = THREE.EquirectangularReflectionMapping;
     const target = { texture: hdr };
-    traceDirty = true;
     environmentTargets.set(id, target);
     if (selectedEnvironment === id) scene.environment = target.texture;
     return target;
@@ -153,7 +149,6 @@ function loadEnvironment(id) {
 }
 function setLightingEnvironment(id) {
   selectedEnvironment = id;
-  traceDirty = true;
   const preset = lightingEnvironments[id];
   document.querySelectorAll('[data-environment]').forEach(button => {
     const active = button.dataset.environment === id;
@@ -244,8 +239,8 @@ tabs.forEach((tab, index) => tab.addEventListener('keydown', event => {
   tabs[nextIndex].click();
 }));
 
-const scopeNames = { pocket: 'Pocket', gba: 'GBA', gb: 'GB', sd: 'microSD' };
-const pose = { pocket: 0, gba: 0, gb: 0, sd: 0 };
+const scopeNames = { pocket: 'Pocket', gba: 'GBA', gb: 'GB' };
+const pose = { pocket: 0, gba: 0, gb: 0 };
 const targetPose = { ...pose };
 const materialFamilies = {
   standard: [
@@ -295,9 +290,8 @@ let pocketShellMaterials = [];
 let modelRoot;
 let modelGroup;
 let mixer;
-let clipsByScope = { pocket: [], gba: [], gb: [], sd: [] };
+let clipsByScope = { pocket: [], gba: [], gb: [] };
 let assemblyRoots = [];
-let sdRoot;
 let gbaRoot;
 let gbRoot;
 let focus = 'pocket';
@@ -311,11 +305,10 @@ function resize() {
   const rect = canvas.getBoundingClientRect();
   if (!rect.width || !rect.height) return;
   renderer.setSize(rect.width, rect.height, false);
-  composer.setPixelRatio(renderer.getPixelRatio());
-  composer.setSize(rect.width, rect.height);
-  traceDirty = true;
   camera.aspect = rect.width / rect.height;
   camera.updateProjectionMatrix();
+  composer.setPixelRatio(renderer.getPixelRatio());
+  composer.setSize(rect.width, rect.height);
 }
 new ResizeObserver(resize).observe(canvas);
 window.addEventListener('resize', resize);
@@ -344,9 +337,7 @@ function applyControlState() {
   document.querySelector('#assembly-title').textContent = `ASSEMBLY · ${scopeNames[focus].toUpperCase()}`;
   document.querySelector('#assembly-value').textContent = disassembled ? 'DISASSEMBLED' : 'ASSEMBLED';
   const actionButton = document.querySelector('#assembly-toggle');
-  actionButton.disabled = focus === 'sd';
   actionButton.textContent = `${disassembled ? 'Assemble' : 'Disassemble'} ${scopeNames[focus]}`;
-  if (focus === 'sd') actionButton.textContent = 'Single card';
   actionButton.setAttribute('aria-pressed', String(disassembled));
 }
 function visibleRoots() {
@@ -390,14 +381,13 @@ function fitFocusedView(animate = false) {
 }
 function applyVisibility(animate = false) {
   if (!modelRoot) return;
-  traceDirty = true;
   for (const root of assemblyRoots) {
     const isGba = root === gbaRoot;
     const isGb = root === gbRoot;
     if (focus === 'pocket') {
       root.visible = isGba ? currentCart === 'gba' : isGb ? currentCart === 'gb' : true;
     } else {
-      root.visible = focus === 'gba' ? isGba : focus === 'sd' ? root === sdRoot : isGb;
+      root.visible = focus === 'gba' ? isGba : isGb;
     }
   }
   fitFocusedView(animate);
@@ -433,7 +423,6 @@ const familyButtons = [...document.querySelectorAll('[data-family]')];
 const materialSwatches = document.querySelector('#material-swatches');
 function applyPocketMaterial(material) {
   selectedMaterial = material.id;
-  traceDirty = true;
   for (const shell of pocketShellMaterials) {
     shell.color.set(material.color);
     shell.metalness = material.metalness ?? 0;
@@ -485,10 +474,10 @@ renderMaterialSwatches();
 const downloadToggle = document.querySelector('#download-menu-toggle');
 const downloadOptions = document.querySelector('#download-options');
 const primaryDownload = document.querySelector('#primary-download');
-const files = import.meta.glob('../models/**/*.{step,blend}', {query:'?url', import:'default', eager:true});
+const files = import.meta.glob(['../models/**/*.{step,blend}', '!../models/microSD/**'], {query:'?url', import:'default', eager:true});
 function updateDownloads() {
-  const stem = {pocket:'Analogue Pocket',gba:'Game Boy Advance/Game Boy Advance',gb:'Game Boy/Game Boy Game Pak',sd:'microSD/microSD'}[focus];
-  const web = {pocket:`${basePath}scene/analogue-pocket-animated.glb`, gba:gbaUrl,gb:gbUrl,sd:sdUrl};
+  const stem = {pocket:'Analogue Pocket',gba:'Game Boy Advance/Game Boy Advance',gb:'Game Boy/Game Boy Game Pak'}[focus];
+  const web = {pocket:`${basePath}scene/analogue-pocket-animated.glb`, gba:gbaUrl,gb:gbUrl};
   const options = [...downloadOptions.querySelectorAll('a')];
   const urls = [files['../models/'+stem+'.step'],files['../models/'+stem+'.blend'],web[focus]];
   options.forEach((el,i)=>{el.href=urls[i];});
@@ -523,8 +512,35 @@ document.addEventListener('keydown', event => {
   }
 });
 
+async function startScreenSlideshow(lcd) {
+  const loader = new THREE.TextureLoader();
+  const slides = await Promise.all(['Tau Alpha', 'Tau Gallery', 'Tau V'].map(async title => {
+    const url = basePath + 'screens/' + title.toLowerCase().replace(' ', '-') + '.png';
+    const texture = await loader.loadAsync(url);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.flipY = false;
+    texture.magFilter = THREE.NearestFilter;
+    return { title, texture };
+  }));
+  lcd.color.setScalar(0.012);
+  lcd.emissive.set(0xffffff);
+  const canvasLabel = canvas.getAttribute('aria-label');
+  let index = 0;
+  function showSlide() {
+    const slide = slides[index];
+    lcd.emissiveMap = slide.texture;
+    lcd.needsUpdate = true;
+    canvas.setAttribute('aria-label', canvasLabel + ' Screen showing ' + slide.title + '.');
+    index = (index + 1) % slides.length;
+  }
+  showSlide();
+  window.setInterval(() => {
+    if (!document.hidden && focus === 'pocket') showSlide();
+  }, 8000);
+}
+
 try {
-  const [gltf, ...accessories] = await Promise.all([`${basePath}scene/pocket-body.glb`, gbaUrl, gbUrl, sdUrl].map(url => loader.loadAsync(url)));
+  const [gltf, ...accessories] = await Promise.all([`${basePath}scene/pocket-body.glb`, gbaUrl, gbUrl].map(url => loader.loadAsync(url)));
   modelRoot = gltf.scene;
   modelGroup = modelRoot.getObjectByName('Website scene transform') || modelRoot.children[0];
   for (const media of accessories) {
@@ -534,14 +550,13 @@ try {
   assemblyRoots = [...modelGroup.children];
   gbaRoot = assemblyRoots.find(root => root.name.startsWith('GBA_cartridge_'));
   gbRoot = assemblyRoots.find(root => root.name.startsWith('GB_cartridge_'));
-  sdRoot = assemblyRoots.find(root => root.userData.media === 'microSD' || root.name.startsWith('microSD_card'));
   modelRoot.traverse(node => {
     if (!node.isMesh) return;
     node.castShadow = true;
     node.receiveShadow = true;
     let componentRoot = node;
     while (componentRoot.parent && componentRoot.parent !== modelGroup) componentRoot = componentRoot.parent;
-    const isPocketMesh = componentRoot !== gbaRoot && componentRoot !== gbRoot && componentRoot !== sdRoot;
+    const isPocketMesh = componentRoot !== gbaRoot && componentRoot !== gbRoot;
     if (node.material) {
       const refineMaterial = source => {
         source.envMapIntensity = source.envMapIntensity ?? 1;
@@ -569,6 +584,11 @@ try {
   });
   applyPocketMaterial(materialFamilies[selectedFamily].find(material => material.id === selectedMaterial) || materialFamilies[selectedFamily][0]);
   scene.add(modelRoot);
+  let lcd;
+  modelRoot.traverse(node => {
+    if (node.material?.name === 'LCD_CONTENT') lcd = node.material;
+  });
+  if (lcd) startScreenSlideshow(lcd).catch(error => console.warn('LCD slideshow unavailable', error));
 
   mixer = new THREE.AnimationMixer(modelRoot);
   for (const clip of gltf.animations) {
@@ -594,26 +614,71 @@ try {
 
 const traceToggle = document.querySelector('#trace-toggle');
 const gl = renderer.getContext();
-traceToggle.disabled = !modelRoot || !renderer.extensions.has('EXT_color_buffer_float') || gl.getParameter(gl.MAX_TEXTURE_SIZE) < 4096;
-traceToggle.parentElement.querySelector('small').textContent = traceToggle.disabled ? 'Unavailable on this GPU' : 'Progressive ray tracing while the camera is still';
-traceToggle.addEventListener('change', async () => {
-  traceEnabled = traceToggle.checked;
-  if (!traceEnabled) return;
-  try {
-    const { WebGLPathTracer } = await import('three-gpu-pathtracer');
-    tracer ??= new WebGLPathTracer(renderer);
-    tracer.bounces = 5;
-    tracer.renderScale = 0.7;
-    tracer.tiles.set(3, 3);
-    traceDirty = true;
-  } catch (error) { disableTracing(error); }
-});
-function disableTracing(error) {
-  console.warn('Path tracer unavailable',error);
-  traceEnabled = traceToggle.checked = false;
-  traceToggle.disabled = true;
-  setStatus('GPU tracing unavailable · studio renderer active');
+const gpuInfo = gl.getExtension('WEBGL_debug_renderer_info');
+const softwareGPU = gpuInfo && /swiftshader|llvmpipe|softpipe|software rasterizer/i.test(gl.getParameter(gpuInfo.UNMASKED_RENDERER_WEBGL));
+const traceCaption = traceToggle.parentElement.querySelector('small');
+traceToggle.disabled = !modelRoot || softwareGPU || !renderer.extensions.has('EXT_color_buffer_float');
+traceCaption.textContent = traceToggle.disabled ? 'Unavailable on this renderer' : 'Trace visible reflections during movement';
+let reflectionPass;
+let measureAfter = 0;
+let measuredFrames = 0;
+function disableReflections(reason) {
+  traceToggle.checked = false;
+  beautyPass.enabled = true;
+  if (reflectionPass) reflectionPass.enabled = false;
+  traceCaption.textContent = reason;
 }
+traceToggle.addEventListener('change', async () => {
+  if (!traceToggle.checked) {
+    disableReflections('Trace visible reflections during movement');
+    return;
+  }
+  try {
+    if (!reflectionPass) {
+      const { SSRPass } = await import('three/addons/postprocessing/SSRPass.js');
+      if (!traceToggle.checked) return;
+      const selects = [];
+      modelRoot.traverse(node => {
+        if (node.isMesh && (node.material.isMeshPhysicalMaterial || node.material.metalness > 0.4)) selects.push(node);
+      });
+      reflectionPass = new SSRPass({renderer, scene, camera, selects, bouncing:false});
+      reflectionPass.resolutionScale = 0.5;
+      reflectionPass.maxDistance = 0.085;
+      reflectionPass.thickness = 0.0012;
+      reflectionPass.opacity = 0.25;
+      composer.insertPass(reflectionPass, 0);
+    }
+    beautyPass.enabled = false;
+    reflectionPass.enabled = true;
+    measuredFrames = 0;
+    measureAfter = performance.now() + 1500;
+    traceCaption.textContent = 'Checking real-time performance';
+  } catch (error) {
+    console.warn(error);
+    disableReflections('Unavailable on this renderer');
+    traceToggle.disabled = true;
+  }
+});
+function checkReflectionBudget(now) {
+  if (!reflectionPass?.enabled) return;
+  if (document.hidden) {
+    measureAfter = now + 1000;
+    measuredFrames = 0;
+  }
+  if (now < measureAfter) return;
+  measuredFrames++;
+  const elapsed = now - measureAfter;
+  if (elapsed < 2000) return;
+  const fps = measuredFrames * 1000 / elapsed;
+  if (fps < 28) disableReflections('Studio rendering restored to maintain frame rate');
+  else traceCaption.textContent = 'Real-time reflections active';
+  measureAfter = now;
+  measuredFrames = 0;
+}
+document.addEventListener('visibilitychange', () => {
+  measureAfter = performance.now() + 1000;
+  measuredFrames = 0;
+});
 const clock = new THREE.Clock();
 controls.autoRotate = false;
 controls.autoRotateSpeed = 0.22;
@@ -624,7 +689,6 @@ controls.addEventListener('start', () => {
   lastCameraInteraction = performance.now();
 });
 controls.addEventListener('change', () => {
-  tracer?.updateCamera();
   if (!userIsInteracting && !cameraTransition && !controls.autoRotate) lastCameraInteraction = performance.now();
 });
 controls.addEventListener('end', () => {
@@ -666,25 +730,18 @@ function frame() {
       lastCameraInteraction = performance.now();
     }
   } else if (!userIsInteracting && performance.now() - lastCameraInteraction > 2600) {
-    controls.autoRotate = !traceEnabled;
+    controls.autoRotate = true;
   }
-  if (traceEnabled) controls.autoRotate = false;
   controls.update();
-  const moving = Object.keys(pose).some(k => pose[k] !== activePose(k));
-  if (moving) traceDirty = true;
-  if (traceEnabled && tracer && !moving && !cameraTransition && !userIsInteracting && environmentTargets.has(selectedEnvironment)) {
-    try {
-      if (traceDirty) {
-        scene.updateMatrixWorld(true);
-        ground.material.matte = true;
-        tracer.setScene(scene, camera);
-        traceDirty = false;
-      }
-      tracer.renderSample();
-      traceToggle.dataset.samples = String(tracer.samples);
-      return;
-    } catch (error) { disableTracing(error); }
+  try {
+    composer.render();
+  } catch (error) {
+    if (!reflectionPass?.enabled) throw error;
+    console.warn(error);
+    disableReflections('Unavailable on this renderer');
+    traceToggle.disabled = true;
+    composer.render();
   }
-  composer.render();
+  checkReflectionBudget(performance.now());
 }
 frame();

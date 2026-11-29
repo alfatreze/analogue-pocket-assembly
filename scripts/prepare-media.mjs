@@ -48,9 +48,9 @@ await embossDeck(original);
 const assembledPath = 'models/Analogue Pocket.glb';
 const assembled = await io.read(assembledPath);
 await embossDeck(assembled);
-await assembled.transform(prune({keepLeaves:true}));
+await assembled.transform(prune({keepLeaves:true,keepAttributes:true}));
 await io.write(assembledPath,assembled);
-await original.transform(prune({keepLeaves:true}));await io.write(published,original);
+await original.transform(prune({keepLeaves:true,keepAttributes:true}));await io.write(published,original);
 for(const [name,folder] of Object.entries(media).concat([['','']])) {
   const doc=await io.read(published),r=doc.getRoot(),wrap=r.listNodes().find(n=>n.getName()==='Website scene transform');
   for(const n of wrap.listChildren()){
@@ -62,6 +62,6 @@ for(const [name,folder] of Object.entries(media).concat([['','']])) {
     }
     for(const obj of nodes.reverse())obj.dispose();
   }
-  await doc.transform(prune({keepLeaves:true}));
+  await doc.transform(prune({keepLeaves:true,keepAttributes:true}));
   await io.write(folder ? 'models/'+folder+'/'+folder+' animated.glb':'public/scene/pocket-body.glb',doc);
 }

@@ -1,0 +1,4 @@
+Tau Alpha: Now Playing / Spectrum, project social capture nowplaying_bars.png.
+Tau Gallery: gallery grid, https://github.com/alfatreze/Tau-Gallery/blob/main/docs/images/grid.png
+Tau V: decoded playback frame at 01:15 from the project's tears_90s.tnv, centered in the Pocket display.
+Tears of Steel © Blender Foundation, mango.blender.org, licensed under CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/).

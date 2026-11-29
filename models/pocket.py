@@ -124,10 +124,22 @@ add('D-pad',cross,'Smoke','Controls')
 for side in [-1,1]:
     for k in range(8):
         front=hole(front,cyl(side*40.6,ycoord(19.54+7.7*k),.05,.77,3.2,(side,0,0)))
-for nm,cy,ln,mat in [('Volume up',91.97,4.66,'Smoke'),('Volume down',106.5,4.66,'Smoke'),('Power',134.92,9.87,'Green')]:
-    yy=ycoord(cy);cap=box(0,0,0,4.55,ln,.84,1.45).rotate((0,0,0),(0,1,0),-90).translate((-42.54,yy,.1))
-    cutter=box(0,0,0,4.83,ln+.38,3,1.52).rotate((0,0,0),(0,1,0),-90).translate((-40.4,yy,.1))
-    front=front.cut(cutter);add(nm,cap,mat,'Side keys')
+# Both switch openings are the complete side-elevation outlines. The volume
+# pair shares one opening and has straight opposing edges across its midpoint.
+for outline, volume in [('M45.66,113.74', True), ('M45.66,149.22', False)]:
+    aperture = path_solid(outline, 0, 3, origin=45.66)
+    def on_side(shape, x):
+        return shape.rotate((0,0,0),(0,1,0),-90).translate((x,0,.1))
+    front = front.cut(on_side(aperture, -40.4))
+    wire = cq.Workplane(obj=aperture).faces('<Z').val().outerWire().offset2D(-.14)[0]
+    cap = cq.Solid.extrudeLinear(wire, [], (0,0,.84))
+    if volume:
+        mid = ycoord((84.86+113.74)/2)
+        for name, direction in [('Volume up',1),('Volume down',-1)]:
+            half = cap.intersect(box(0,mid+direction*5.12,-.1,10,10,1.2))
+            add(name,on_side(half,-42.54),'Smoke','Side keys')
+    else:
+        add('Power',on_side(cap,-42.54),'Green','Side keys')
 front=front.cut(box(42.3,ycoord(113.1),-1.7,4,11.7,2.75,.42))
 # Bottom-view drawing: +drawing Y travels from the face toward the rear.
 def bottom_z(drawing_y):
