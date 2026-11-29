@@ -81,7 +81,7 @@ scene.add(ground);
 const loader = new GLTFLoader();
 const basePath = import.meta.env.BASE_URL;
 const scopeNames = { pocket: 'Pocket', gba: 'GBA', gb: 'GB' };
-const pose = { pocket: 1, gba: 0, gb: 0 };
+const pose = { pocket: 0, gba: 0, gb: 0 };
 const targetPose = { ...pose };
 const materialFamilies = {
   standard: [
@@ -398,7 +398,7 @@ try {
   applyVisibility(false);
   applyControlState();
   resize();
-  setStatus('Pocket · exploded view');
+  setStatus('Pocket · assembled view');
 } catch (error) {
   console.error(error);
   setStatus(`Model error · ${error?.message || String(error)}`);
