@@ -37,7 +37,14 @@ controls.minDistance = 0.045;
 controls.maxDistance = 1.2;
 controls.target.set(0, 0, 0);
 
+const context = renderer.getContext();
+const msaaSamples = Array.from(context.getInternalformatParameter(context.RENDERBUFFER, context.RGBA16F, context.SAMPLES))
+  .find(count => count <= 4) || 0;
+const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 const composer = new EffectComposer(renderer);
+composer.renderTarget1.samples = msaaSamples;
+composer.renderTarget2.samples = msaaSamples;
+let reflectionPass;
 const beautyPass = new RenderPass(scene, camera);
 composer.addPass(beautyPass);
 const ambientOcclusion = new GTAOPass(scene, camera, 1, 1, undefined, {
@@ -189,7 +196,7 @@ setLightingEnvironment(selectedEnvironment);
 
 const qualityProfiles = {
   performance: { pixelRatio: 1, samples: 8, aoScale: 0.8, aoBlend: 0.25, shadowSize: 1024 },
-  balanced: { pixelRatio: 1.5, samples: 16, aoScale: 1.15, aoBlend: 0.33, shadowSize: 2048 },
+  balanced: { pixelRatio: 2, samples: 16, aoScale: 1.15, aoBlend: 0.33, shadowSize: 2048 },
   high: { pixelRatio: 2, samples: 32, aoScale: 1.3, aoBlend: 0.4, shadowSize: 4096 },
 };
 function setQuality(id) {
@@ -216,7 +223,14 @@ document.querySelectorAll('[data-quality]').forEach(button => {
 });
 setQuality('balanced');
 document.querySelector('#antialias-toggle').addEventListener('change', event => {
-  smaaPass.enabled = event.currentTarget.checked;
+  const enabled = event.currentTarget.checked;
+  smaaPass.enabled = enabled;
+  for (const target of [composer.renderTarget1, composer.renderTarget2, reflectionPass?.beautyRenderTarget]) {
+    if (target) {
+      target.dispose();
+      target.samples = enabled ? msaaSamples : 0;
+    }
+  }
 });
 
 const tabs = [...document.querySelectorAll('[role="tab"]')];
@@ -266,13 +280,13 @@ const materialFamilies = {
     { id: 'gbc-teal', name: 'Teal', color: '#14656d' },
   ],
   transparent: [
-    { id: 'clear', name: 'Clear', color: '#f4fbf8', transmission: 0.92, roughness: 0.2, ior: 1.54, thickness: 1.25, clearcoat: 0.72, clearcoatRoughness: 0.08, envMapIntensity: 2.05 },
-    { id: 'smoke', name: 'Smoke', color: '#959094', transmission: 0.89, roughness: 0.22 },
-    { id: 'transparent-red', name: 'Red', color: '#b63845', transmission: 0.74, roughness: 0.2 },
-    { id: 'transparent-blue', name: 'Blue', color: '#286196', transmission: 0.74, roughness: 0.2 },
-    { id: 'transparent-orange', name: 'Orange', color: '#cf6d2b', transmission: 0.74, roughness: 0.2 },
-    { id: 'transparent-green', name: 'Green', color: '#2b855b', transmission: 0.74, roughness: 0.2 },
-    { id: 'transparent-purple', name: 'Purple', color: '#7048a0', transmission: 0.74, roughness: 0.2 },
+    { id: 'clear', name: 'Clear', color: '#f4fbf8' },
+    { id: 'smoke', name: 'Smoke', color: '#959094' },
+    { id: 'transparent-red', name: 'Red', color: '#b63845' },
+    { id: 'transparent-blue', name: 'Blue', color: '#286196' },
+    { id: 'transparent-orange', name: 'Orange', color: '#cf6d2b' },
+    { id: 'transparent-green', name: 'Green', color: '#2b855b' },
+    { id: 'transparent-purple', name: 'Purple', color: '#7048a0' },
   ],
   aluminum: [
     { id: 'natural', name: 'Natural', color: '#c0c3c2', metalness: 0.74, roughness: 0.28 },
@@ -284,6 +298,8 @@ const materialFamilies = {
     { id: 'glow', name: 'Glow in the Dark', color: '#c3d69e', emissive: '#57834a' },
   ],
 };
+const lastSwatch = new Map([['transparent', 'smoke']]);
+const whiteResin = new THREE.Color(0xffffff);
 let selectedMaterial = 'smoke';
 let selectedFamily = 'transparent';
 let pocketShellMaterials = [];
@@ -423,15 +439,20 @@ const familyButtons = [...document.querySelectorAll('[data-family]')];
 const materialSwatches = document.querySelector('#material-swatches');
 function applyPocketMaterial(material) {
   selectedMaterial = material.id;
+  lastSwatch.set(selectedFamily, material.id);
+  const clearPlastic = selectedFamily === 'transparent';
   for (const shell of pocketShellMaterials) {
     shell.color.set(material.color);
+    if (clearPlastic) shell.color.lerp(whiteResin, 0.76);
+    shell.attenuationColor.set(clearPlastic ? material.color : 0xffffff);
+    shell.attenuationDistance = clearPlastic ? 0.0028 : Infinity;
     shell.metalness = material.metalness ?? 0;
-    shell.roughness = material.roughness ?? 0.29;
-    shell.transmission = material.transmission ?? 0;
-    shell.ior = material.ior ?? 1.48;
+    shell.roughness = clearPlastic ? 0.12 : material.roughness ?? 0.29;
+    shell.transmission = clearPlastic ? 0.94 : 0;
+    shell.ior = clearPlastic ? 1.54 : 1.48;
     shell.thickness = material.thickness ?? 1.25;
-    shell.clearcoat = material.clearcoat ?? (material.metalness ? 0.08 : 0.18);
-    shell.clearcoatRoughness = material.clearcoatRoughness ?? 0.17;
+    shell.clearcoat = clearPlastic ? 0.28 : (material.metalness ? 0.08 : 0.18);
+    shell.clearcoatRoughness = clearPlastic ? 0.14 : 0.17;
     shell.emissive.set(material.emissive ?? '#000000');
     shell.emissiveIntensity = material.emissive ? 0.16 : 0;
     shell.envMapIntensity = material.envMapIntensity ?? (material.metalness ? 1.4 : 1.25);
@@ -457,12 +478,13 @@ function renderMaterialSwatches() {
     button.dataset.material = material.id;
     button.setAttribute('aria-label', material.name);
     button.setAttribute('aria-pressed', 'false');
+    button.textContent = material.name;
     button.title = material.name;
     button.style.setProperty('--swatch-color', material.color);
     button.addEventListener('click', () => applyPocketMaterial(material));
     materialSwatches.append(button);
   }
-  const selected = materialFamilies[selectedFamily].find(material => material.id === selectedMaterial) || materialFamilies[selectedFamily][0];
+  const selected = materialFamilies[selectedFamily].find(material => material.id === lastSwatch.get(selectedFamily)) || materialFamilies[selectedFamily][0];
   applyPocketMaterial(selected);
 }
 familyButtons.forEach(button => button.addEventListener('click', () => {
@@ -519,7 +541,8 @@ async function startScreenSlideshow(lcd) {
     const texture = await loader.loadAsync(url);
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.flipY = false;
-    texture.magFilter = THREE.NearestFilter;
+    texture.anisotropy = anisotropy;
+    texture.minFilter = THREE.LinearMipmapLinearFilter;
     return { title, texture };
   }));
   lcd.color.setScalar(0.012);
@@ -559,6 +582,14 @@ try {
     const isPocketMesh = componentRoot !== gbaRoot && componentRoot !== gbRoot;
     if (node.material) {
       const refineMaterial = source => {
+        if (source.name === 'Optical cover glass') source.roughness = 0.035;
+        for (const tex of [source.map, source.normalMap, source.roughnessMap, source.metalnessMap, source.emissiveMap]) {
+          if (tex?.image && tex.generateMipmaps && tex.anisotropy !== anisotropy) {
+            tex.anisotropy = anisotropy;
+            tex.minFilter = THREE.LinearMipmapLinearFilter;
+            tex.needsUpdate = true;
+          }
+        }
         source.envMapIntensity = source.envMapIntensity ?? 1;
         if (isPocketMesh && ['Molded front polycarbonate','Translucent smoke polycarbonate'].includes(source.name)) {
           const physical = new THREE.MeshPhysicalMaterial().copy(source);
@@ -582,7 +613,7 @@ try {
         : refineMaterial(node.material);
     }
   });
-  applyPocketMaterial(materialFamilies[selectedFamily].find(material => material.id === selectedMaterial) || materialFamilies[selectedFamily][0]);
+  applyPocketMaterial(materialFamilies[selectedFamily].find(material => material.id === lastSwatch.get(selectedFamily)) || materialFamilies[selectedFamily][0]);
   scene.add(modelRoot);
   let lcd;
   modelRoot.traverse(node => {
@@ -619,7 +650,6 @@ const softwareGPU = gpuInfo && /swiftshader|llvmpipe|softpipe|software rasterize
 const traceCaption = traceToggle.parentElement.querySelector('small');
 traceToggle.disabled = !modelRoot || softwareGPU || !renderer.extensions.has('EXT_color_buffer_float');
 traceCaption.textContent = traceToggle.disabled ? 'Unavailable on this renderer' : 'Trace visible reflections during movement';
-let reflectionPass;
 let measureAfter = 0;
 let measuredFrames = 0;
 function disableReflections(reason) {
@@ -642,6 +672,7 @@ traceToggle.addEventListener('change', async () => {
         if (node.isMesh && (node.material.isMeshPhysicalMaterial || node.material.metalness > 0.4)) selects.push(node);
       });
       reflectionPass = new SSRPass({renderer, scene, camera, selects, bouncing:false});
+      reflectionPass.beautyRenderTarget.samples = smaaPass.enabled ? msaaSamples : 0;
       reflectionPass.resolutionScale = 0.5;
       reflectionPass.maxDistance = 0.085;
       reflectionPass.thickness = 0.0012;
