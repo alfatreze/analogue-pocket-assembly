@@ -61,3 +61,11 @@ gbaMedia.visible = false;
 ```
 
 In Blender, enable the **Night Signal • GB cartridge** collection in both the viewport and render, and disable **GBA cartridge** to swap media. Frame 1 seats the cartridge. Frame 96 separates its shell, sticker, populated board and screw.
+
+## Website and separate accessories
+
+The viewer loads the Pocket body, Kestrel Run, Night Signal and microSD from separate GLBs. Each uses the same registered coordinate system. When combining the scenes, keep a single millimetre-to-metre transform per mesh. The two new accessory folders also include standalone STEP, SolidCraft and Blender files.
+
+The assembled Kestrel Run STEP spans 60 × 35 × 9 mm including the pull lip. The modeled connector mouth overlaps 12.72 mm of the insertion axis, leaving about 0.93 mm to the channel floor. Those seating depths are visual estimates. The GBA envelope agrees with the [cartridge tray designer’s dimensions](https://github.com/gabuz0me/gb-box-template).
+
+The front deck material carries the embossed FPGA mark and a 0.30 mm edge profile in tangent-space normals. Studio lighting uses a neutral HDR and millimetre-scale contact occlusion. In Technical settings, Path tracing accumulates samples while the camera and parts are still. It uses a WebGL GPU BVH and falls back to raster rendering during interaction. Swatches approximate illuminated product photographs. The Classic colors were sampled from the front-panel lineup.

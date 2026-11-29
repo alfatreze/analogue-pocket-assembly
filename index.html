@@ -43,6 +43,7 @@
               <button type="button" class="segment is-active" data-focus="pocket" aria-pressed="true">Pocket</button>
               <button type="button" class="segment" data-focus="gba" aria-pressed="false">GBA</button>
               <button type="button" class="segment" data-focus="gb" aria-pressed="false">GB</button>
+              <button type="button" class="segment" data-focus="sd" aria-pressed="false">microSD</button>
             </div>
           </div>
 
@@ -92,6 +93,7 @@
                 <button class="segment" type="button" data-quality="high" aria-pressed="false">High</button>
               </div>
               <p class="quality-caption">Adjusts display resolution, ambient occlusion, and shadows.</p>
+              <label class="quality-toggle"><span><strong>Path tracing</strong><small>Checking GPU capabilities</small></span><input id="trace-toggle" type="checkbox" disabled><span class="toggle-track" aria-hidden="true"></span></label>
               <label class="quality-toggle"><span><strong>Edge smoothing</strong><small>Native MSAA + SMAA post-process</small></span><input id="antialias-toggle" type="checkbox" checked><span class="toggle-track" aria-hidden="true"></span></label>
             </div>
           <div class="downloads-block">

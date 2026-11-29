@@ -8,6 +8,9 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import gbaUrl from '../models/Game Boy Advance/Game Boy Advance animated.glb?url';
+import gbUrl from '../models/Game Boy/Game Boy animated.glb?url';
+import sdUrl from '../models/microSD/microSD animated.glb?url';
 import './style.css';
 
 const canvas = document.querySelector('#scene-canvas');
@@ -18,9 +21,12 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.88;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.VSMShadowMap;
 
 const scene = new THREE.Scene();
+let traceDirty = true;
+let tracer;
+let traceEnabled = false;
 const pmrem = new THREE.PMREMGenerator(renderer);
 const studio = new RoomEnvironment();
 const fallbackEnvironment = pmrem.fromScene(studio, 0.04);
@@ -38,9 +44,9 @@ controls.target.set(0, 0, 0);
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
 const ambientOcclusion = new GTAOPass(scene, camera, 1, 1, undefined, {
-  radius: 0.035,
+  radius: 0.0035,
   distanceExponent: 1.25,
-  thickness: 0.08,
+  thickness: 0.002,
   distanceFallOff: 0.12,
   scale: 1.15,
   samples: 16,
@@ -54,7 +60,7 @@ composer.addPass(new OutputPass());
 const hemisphere = new THREE.HemisphereLight(0xe9fff4, 0x252c2a, 0.62);
 scene.add(hemisphere);
 const keyLight = new THREE.DirectionalLight(0xfff6e8, 2.4);
-keyLight.position.set(-0.22, 0.28, 0.30);
+keyLight.position.set(-0.16, 0.40, 0.23);
 keyLight.castShadow = true;
 keyLight.shadow.mapSize.set(2048, 2048);
 keyLight.shadow.camera.near = 0.01;
@@ -64,8 +70,9 @@ keyLight.shadow.camera.right = 0.22;
 keyLight.shadow.camera.top = 0.22;
 keyLight.shadow.camera.bottom = -0.22;
 keyLight.shadow.bias = -0.00008;
-keyLight.shadow.normalBias = 0.001;
-keyLight.shadow.radius = 4;
+keyLight.shadow.normalBias = 0.00012;
+keyLight.shadow.blurSamples = 8;
+keyLight.shadow.radius = 6;
 scene.add(keyLight);
 const coolFill = new THREE.DirectionalLight(0xc6d8ff, 0.72);
 coolFill.position.set(0.24, 0.10, -0.22);
@@ -76,7 +83,7 @@ scene.add(softFill);
 
 const ground = new THREE.Mesh(
   new THREE.PlaneGeometry(20, 20),
-  new THREE.ShadowMaterial({ color: 0x050807, opacity: 0.34 })
+  new THREE.ShadowMaterial({ color: 0x050807, opacity: 0.22 })
 );
 ground.rotation.x = -Math.PI / 2;
 ground.receiveShadow = true;
@@ -93,10 +100,10 @@ const lightingEnvironments = {
     rotation: 0.35,
     intensity: 1.05,
     exposure: 0.88,
-    sky: '#e9fff4', ground: '#252c2a', hemi: 0.62,
+    sky: '#fcfbf7', ground: '#343536', hemi: 0.23,
     key: '#fff6e8', keyPower: 2.4,
-    cool: '#c6d8ff', coolPower: 0.72,
-    soft: '#d5f1bd', softPower: 0.28,
+    cool: '#c6d8ff', coolPower: 0.48,
+    soft: '#f2eee7', softPower: 0.16,
   },
   neon: {
     title: 'Neon',
@@ -135,8 +142,8 @@ function loadEnvironment(id) {
   if (environmentLoads.has(id)) return environmentLoads.get(id);
   const load = new HDRLoader().loadAsync(`${basePath}environments/${lightingEnvironments[id].file}`).then(hdr => {
     hdr.mapping = THREE.EquirectangularReflectionMapping;
-    const target = pmrem.fromEquirectangular(hdr);
-    hdr.dispose();
+    const target = { texture: hdr };
+    traceDirty = true;
     environmentTargets.set(id, target);
     if (selectedEnvironment === id) scene.environment = target.texture;
     return target;
@@ -146,6 +153,7 @@ function loadEnvironment(id) {
 }
 function setLightingEnvironment(id) {
   selectedEnvironment = id;
+  traceDirty = true;
   const preset = lightingEnvironments[id];
   document.querySelectorAll('[data-environment]').forEach(button => {
     const active = button.dataset.environment === id;
@@ -185,9 +193,9 @@ document.querySelectorAll('[data-environment]').forEach(button => {
 setLightingEnvironment(selectedEnvironment);
 
 const qualityProfiles = {
-  performance: { pixelRatio: 1, samples: 8, aoScale: 0.8, aoBlend: 0.72, shadowSize: 1024 },
-  balanced: { pixelRatio: 1.5, samples: 16, aoScale: 1.15, aoBlend: 0.9, shadowSize: 2048 },
-  high: { pixelRatio: 2, samples: 32, aoScale: 1.3, aoBlend: 1, shadowSize: 4096 },
+  performance: { pixelRatio: 1, samples: 8, aoScale: 0.8, aoBlend: 0.25, shadowSize: 1024 },
+  balanced: { pixelRatio: 1.5, samples: 16, aoScale: 1.15, aoBlend: 0.33, shadowSize: 2048 },
+  high: { pixelRatio: 2, samples: 32, aoScale: 1.3, aoBlend: 0.4, shadowSize: 4096 },
 };
 function setQuality(id) {
   const profile = qualityProfiles[id];
@@ -236,8 +244,8 @@ tabs.forEach((tab, index) => tab.addEventListener('keydown', event => {
   tabs[nextIndex].click();
 }));
 
-const scopeNames = { pocket: 'Pocket', gba: 'GBA', gb: 'GB' };
-const pose = { pocket: 0, gba: 0, gb: 0 };
+const scopeNames = { pocket: 'Pocket', gba: 'GBA', gb: 'GB', sd: 'microSD' };
+const pose = { pocket: 0, gba: 0, gb: 0, sd: 0 };
 const targetPose = { ...pose };
 const materialFamilies = {
   standard: [
@@ -245,50 +253,51 @@ const materialFamilies = {
     { id: 'white', name: 'White', color: '#e5e6e4' },
   ],
   classic: [
-    { id: 'classic-blue', name: 'Blue', color: '#4c719a' },
-    { id: 'classic-green', name: 'Green', color: '#4e805e' },
-    { id: 'classic-indigo', name: 'Indigo', color: '#49447f' },
-    { id: 'classic-orange', name: 'Orange', color: '#d5783a' },
-    { id: 'classic-pink', name: 'Pink', color: '#cf6385' },
-    { id: 'classic-red', name: 'Red', color: '#bd3d3e' },
-    { id: 'classic-silver', name: 'Silver', color: '#aeb4b7' },
-    { id: 'classic-yellow', name: 'Yellow', color: '#d9b94c' },
+    { id: 'classic-blue', name: 'Blue', color: '#003485' },
+    { id: 'classic-green', name: 'Green', color: '#187a53' },
+    { id: 'classic-indigo', name: 'Indigo', color: '#474a86' },
+    { id: 'classic-orange', name: 'Orange', color: '#e6861f' },
+    { id: 'classic-pink', name: 'Pink', color: '#eb87ae' },
+    { id: 'classic-red', name: 'Red', color: '#a90514' },
+    { id: 'classic-silver', name: 'Silver', color: '#cac8ca' },
+    { id: 'classic-yellow', name: 'Yellow', color: '#e8b419' },
   ],
   gbc: [
     { id: 'gbc-berry', name: 'Berry', color: '#a23968' },
     { id: 'gbc-dandelion', name: 'Dandelion', color: '#e5be35' },
-    { id: 'gbc-grape', name: 'Grape', color: '#67449a' },
-    { id: 'gbc-gold', name: 'Gold', color: '#b69a32' },
-    { id: 'gbc-kiwi', name: 'Kiwi', color: '#8fae43' },
-    { id: 'gbc-teal', name: 'Teal', color: '#338595' },
+    { id: 'gbc-grape', name: 'Grape', color: '#514184' },
+    { id: 'gbc-gold', name: 'Gold', color: '#b2a771' },
+    { id: 'gbc-kiwi', name: 'Kiwi', color: '#89aa24' },
+    { id: 'gbc-teal', name: 'Teal', color: '#14656d' },
   ],
   transparent: [
-    { id: 'clear', name: 'Clear', color: '#f4fbf8', transmission: 0.92, roughness: 0.2, ior: 1.54, thickness: 0.008, clearcoat: 0.72, clearcoatRoughness: 0.08, envMapIntensity: 2.05 },
-    { id: 'smoke', name: 'Smoke', color: '#536168', transmission: 0.2, roughness: 0.22 },
-    { id: 'transparent-red', name: 'Red', color: '#b63845', transmission: 0.3, roughness: 0.2 },
-    { id: 'transparent-blue', name: 'Blue', color: '#286196', transmission: 0.3, roughness: 0.2 },
-    { id: 'transparent-orange', name: 'Orange', color: '#cf6d2b', transmission: 0.3, roughness: 0.2 },
-    { id: 'transparent-green', name: 'Green', color: '#2b855b', transmission: 0.3, roughness: 0.2 },
-    { id: 'transparent-purple', name: 'Purple', color: '#7048a0', transmission: 0.3, roughness: 0.2 },
+    { id: 'clear', name: 'Clear', color: '#f4fbf8', transmission: 0.92, roughness: 0.2, ior: 1.54, thickness: 1.25, clearcoat: 0.72, clearcoatRoughness: 0.08, envMapIntensity: 2.05 },
+    { id: 'smoke', name: 'Smoke', color: '#959094', transmission: 0.89, roughness: 0.22 },
+    { id: 'transparent-red', name: 'Red', color: '#b63845', transmission: 0.74, roughness: 0.2 },
+    { id: 'transparent-blue', name: 'Blue', color: '#286196', transmission: 0.74, roughness: 0.2 },
+    { id: 'transparent-orange', name: 'Orange', color: '#cf6d2b', transmission: 0.74, roughness: 0.2 },
+    { id: 'transparent-green', name: 'Green', color: '#2b855b', transmission: 0.74, roughness: 0.2 },
+    { id: 'transparent-purple', name: 'Purple', color: '#7048a0', transmission: 0.74, roughness: 0.2 },
   ],
   aluminum: [
     { id: 'natural', name: 'Natural', color: '#c0c3c2', metalness: 0.74, roughness: 0.28 },
     { id: 'noir', name: 'Noir', color: '#34383a', metalness: 0.74, roughness: 0.28 },
     { id: 'aluminum-black', name: 'Black', color: '#242628', metalness: 0.74, roughness: 0.28 },
-    { id: 'aluminum-indigo', name: 'Indigo', color: '#484258', metalness: 0.74, roughness: 0.28 },
+    { id: 'aluminum-indigo', name: 'Indigo', color: '#464483', metalness: 0.74, roughness: 0.28 },
   ],
   glow: [
     { id: 'glow', name: 'Glow in the Dark', color: '#c3d69e', emissive: '#57834a' },
   ],
 };
-let selectedMaterial = 'black';
-let selectedFamily = 'standard';
+let selectedMaterial = 'smoke';
+let selectedFamily = 'transparent';
 let pocketShellMaterials = [];
 let modelRoot;
 let modelGroup;
 let mixer;
-let clipsByScope = { pocket: [], gba: [], gb: [] };
+let clipsByScope = { pocket: [], gba: [], gb: [], sd: [] };
 let assemblyRoots = [];
+let sdRoot;
 let gbaRoot;
 let gbRoot;
 let focus = 'pocket';
@@ -302,7 +311,9 @@ function resize() {
   const rect = canvas.getBoundingClientRect();
   if (!rect.width || !rect.height) return;
   renderer.setSize(rect.width, rect.height, false);
+  composer.setPixelRatio(renderer.getPixelRatio());
   composer.setSize(rect.width, rect.height);
+  traceDirty = true;
   camera.aspect = rect.width / rect.height;
   camera.updateProjectionMatrix();
 }
@@ -311,6 +322,7 @@ window.addEventListener('resize', resize);
 
 function setStatus(message) { status.textContent = message; }
 function scopeForClip(name) {
+  if (name.includes('• movement')) return 'pocket';
   if (name.startsWith('GBA ') || name.startsWith('Kestrel Run ')) return 'gba';
   if (name.startsWith('GB ')) return 'gb';
   return 'pocket';
@@ -332,7 +344,9 @@ function applyControlState() {
   document.querySelector('#assembly-title').textContent = `ASSEMBLY · ${scopeNames[focus].toUpperCase()}`;
   document.querySelector('#assembly-value').textContent = disassembled ? 'DISASSEMBLED' : 'ASSEMBLED';
   const actionButton = document.querySelector('#assembly-toggle');
+  actionButton.disabled = focus === 'sd';
   actionButton.textContent = `${disassembled ? 'Assemble' : 'Disassemble'} ${scopeNames[focus]}`;
+  if (focus === 'sd') actionButton.textContent = 'Single card';
   actionButton.setAttribute('aria-pressed', String(disassembled));
 }
 function visibleRoots() {
@@ -347,12 +361,13 @@ function fitFocusedView(animate = false) {
   if (currentBounds.isEmpty()) return;
   const center = currentBounds.getCenter(new THREE.Vector3());
   const radius = currentBounds.getBoundingSphere(new THREE.Sphere()).radius;
-  const fitDistance = radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2)) * 1.1;
+  const halfAngle = THREE.MathUtils.degToRad(camera.fov / 2);
+  const fitDistance = radius / Math.sin(Math.min(halfAngle, Math.atan(Math.tan(halfAngle) * camera.aspect))) * 1.1;
   const distance = Math.max(fitDistance, 0.09);
   controls.minDistance = Math.max(radius * 1.15, 0.03);
   controls.maxDistance = Math.max(radius * 8, 0.35);
   const viewSide = focus === 'pocket' ? 1 : -1;
-  const destination = center.clone().add(new THREE.Vector3(0.12, 0.08, viewSide * 0.99).normalize().multiplyScalar(distance));
+  const destination = center.clone().add(new THREE.Vector3(0.38, 0.19, viewSide * 0.91).normalize().multiplyScalar(distance));
   if (animate && modelRoot) {
     cameraTransition = {
       fromPosition: camera.position.clone(),
@@ -371,23 +386,25 @@ function fitFocusedView(animate = false) {
   }
   camera.up.set(0, 1, 0);
   lastCameraInteraction = performance.now();
-  ground.position.y = currentBounds.min.y - Math.max(0.004, radius * 0.05);
+  ground.position.y = currentBounds.min.y - Math.max(0.00008, radius * 0.001);
 }
 function applyVisibility(animate = false) {
   if (!modelRoot) return;
+  traceDirty = true;
   for (const root of assemblyRoots) {
     const isGba = root === gbaRoot;
     const isGb = root === gbRoot;
     if (focus === 'pocket') {
       root.visible = isGba ? currentCart === 'gba' : isGb ? currentCart === 'gb' : true;
     } else {
-      root.visible = focus === 'gba' ? isGba : isGb;
+      root.visible = focus === 'gba' ? isGba : focus === 'sd' ? root === sdRoot : isGb;
     }
   }
   fitFocusedView(animate);
 }
 function setFocus(next) {
   focus = next;
+  updateDownloads();
   if (next === 'gba' || next === 'gb') currentCart = next;
   applyVisibility(true);
   applyControlState();
@@ -396,6 +413,7 @@ function setFocus(next) {
 function setCart(next) {
   currentCart = next;
   if (focus !== 'pocket') focus = next;
+  updateDownloads();
   applyVisibility(true);
   applyControlState();
   setStatus(`${next === 'gba' ? 'GBA' : 'Game Boy'} cartridge selected`);
@@ -415,14 +433,15 @@ const familyButtons = [...document.querySelectorAll('[data-family]')];
 const materialSwatches = document.querySelector('#material-swatches');
 function applyPocketMaterial(material) {
   selectedMaterial = material.id;
+  traceDirty = true;
   for (const shell of pocketShellMaterials) {
     shell.color.set(material.color);
     shell.metalness = material.metalness ?? 0;
     shell.roughness = material.roughness ?? 0.29;
-    shell.transmission = material.transmission ?? 0.025;
+    shell.transmission = material.transmission ?? 0;
     shell.ior = material.ior ?? 1.48;
-    shell.thickness = material.thickness ?? 0.002;
-    shell.clearcoat = material.clearcoat ?? (material.metalness ? 0.2 : 0.34);
+    shell.thickness = material.thickness ?? 1.25;
+    shell.clearcoat = material.clearcoat ?? (material.metalness ? 0.08 : 0.18);
     shell.clearcoatRoughness = material.clearcoatRoughness ?? 0.17;
     shell.emissive.set(material.emissive ?? '#000000');
     shell.emissiveIntensity = material.emissive ? 0.16 : 0;
@@ -466,6 +485,17 @@ renderMaterialSwatches();
 const downloadToggle = document.querySelector('#download-menu-toggle');
 const downloadOptions = document.querySelector('#download-options');
 const primaryDownload = document.querySelector('#primary-download');
+const files = import.meta.glob('../models/**/*.{step,blend}', {query:'?url', import:'default', eager:true});
+function updateDownloads() {
+  const stem = {pocket:'Analogue Pocket',gba:'Game Boy Advance/Game Boy Advance',gb:'Game Boy/Game Boy Game Pak',sd:'microSD/microSD'}[focus];
+  const web = {pocket:`${basePath}scene/analogue-pocket-animated.glb`, gba:gbaUrl,gb:gbUrl,sd:sdUrl};
+  const options = [...downloadOptions.querySelectorAll('a')];
+  const urls = [files['../models/'+stem+'.step'],files['../models/'+stem+'.blend'],web[focus]];
+  options.forEach((el,i)=>{el.href=urls[i];});
+  primaryDownload.href=urls[0];
+  primaryDownload.textContent='Download STEP';
+}
+updateDownloads();
 downloadToggle.addEventListener('click', () => {
   const open = downloadToggle.getAttribute('aria-expanded') !== 'true';
   downloadToggle.setAttribute('aria-expanded', String(open));
@@ -494,65 +524,35 @@ document.addEventListener('keydown', event => {
 });
 
 try {
-  const gltf = await loader.loadAsync(`${basePath}scene/analogue-pocket-animated.glb`);
+  const [gltf, ...accessories] = await Promise.all([`${basePath}scene/pocket-body.glb`, gbaUrl, gbUrl, sdUrl].map(url => loader.loadAsync(url)));
   modelRoot = gltf.scene;
   modelGroup = modelRoot.getObjectByName('Website scene transform') || modelRoot.children[0];
+  for (const media of accessories) {
+    modelGroup.add(...[...media.scene.children[0].children]);
+    gltf.animations.push(...media.animations);
+  }
   assemblyRoots = [...modelGroup.children];
   gbaRoot = assemblyRoots.find(root => root.name.startsWith('GBA_cartridge_'));
   gbRoot = assemblyRoots.find(root => root.name.startsWith('GB_cartridge_'));
-  for (const cartRoot of [gbaRoot, gbRoot]) {
-    if (!cartRoot) continue;
-    cartRoot.scale.setScalar(0.9);
-  }
-  const normalizedNodeName = name => name.toLowerCase().replace(/[^a-z0-9]/g, '');
-  const findModelNode = name => {
-    const target = normalizedNodeName(name);
-    let match = null;
-    modelRoot.traverse(node => {
-      if (!match && normalizedNodeName(node.name) === target) match = node;
-    });
-    return match;
-  };
-  const wrapWebsiteParts = (names, wrapperName, depthOffset, verticalOffset = 0) => {
-    const nodes = names.map(findModelNode).filter(Boolean);
-    if (!nodes.length) return;
-    const parent = nodes[0].parent;
-    if (!parent) return;
-    const siblings = nodes.filter(node => node.parent === parent);
-    if (!siblings.length) return;
-    const wrapper = new THREE.Group();
-    wrapper.name = wrapperName;
-    wrapper.position.set(0, depthOffset, verticalOffset);
-    parent.add(wrapper);
-    for (const node of siblings) {
-      parent.remove(node);
-      wrapper.add(node);
-    }
-  };
-  // The GLB's GB print was exported through the center of the shell. Move it to
-  // the front surface, and seat the coin cell and its tabs against the PCB back.
-  if (gbRoot) {
-    wrapWebsiteParts(['GB printed label'], 'Website GB label surface adjustment', -2.8);
-    wrapWebsiteParts(['GB CR1616 cell', 'GB CR1616 jacket', 'GB negative battery tab', 'GB positive battery tab'], 'Website GB battery board mount', 1.2, -10.5);
-  }
+  sdRoot = assemblyRoots.find(root => root.userData.media === 'microSD' || root.name.startsWith('microSD_card'));
   modelRoot.traverse(node => {
     if (!node.isMesh) return;
     node.castShadow = true;
     node.receiveShadow = true;
     let componentRoot = node;
     while (componentRoot.parent && componentRoot.parent !== modelGroup) componentRoot = componentRoot.parent;
-    const isPocketMesh = componentRoot !== gbaRoot && componentRoot !== gbRoot;
+    const isPocketMesh = componentRoot !== gbaRoot && componentRoot !== gbRoot && componentRoot !== sdRoot;
     if (node.material) {
       const refineMaterial = source => {
         source.envMapIntensity = source.envMapIntensity ?? 1;
-        if (isPocketMesh && source.name === 'Translucent smoke polycarbonate') {
+        if (isPocketMesh && ['Molded front polycarbonate','Translucent smoke polycarbonate'].includes(source.name)) {
           const physical = new THREE.MeshPhysicalMaterial().copy(source);
           physical.clearcoat = 0.34;
           physical.clearcoatRoughness = 0.17;
           // Keep the source shell's transmission/IOR as a baseline. The selected
           // material preset is applied after cloning and may override these.
           physical.transmission = source.transmission ?? 0.92;
-          physical.thickness = 0.002;
+          physical.thickness = 1.25;
           physical.ior = source.ior ?? 1.54;
           physical.envMapIntensity = 1.25;
           physical.needsUpdate = true;
@@ -592,6 +592,28 @@ try {
   setStatus(`Model error · ${error?.message || String(error)}`);
 }
 
+const traceToggle = document.querySelector('#trace-toggle');
+const gl = renderer.getContext();
+traceToggle.disabled = !modelRoot || !renderer.extensions.has('EXT_color_buffer_float') || gl.getParameter(gl.MAX_TEXTURE_SIZE) < 4096;
+traceToggle.parentElement.querySelector('small').textContent = traceToggle.disabled ? 'Unavailable on this GPU' : 'Progressive ray tracing while the camera is still';
+traceToggle.addEventListener('change', async () => {
+  traceEnabled = traceToggle.checked;
+  if (!traceEnabled) return;
+  try {
+    const { WebGLPathTracer } = await import('three-gpu-pathtracer');
+    tracer ??= new WebGLPathTracer(renderer);
+    tracer.bounces = 5;
+    tracer.renderScale = 0.7;
+    tracer.tiles.set(3, 3);
+    traceDirty = true;
+  } catch (error) { disableTracing(error); }
+});
+function disableTracing(error) {
+  console.warn('Path tracer unavailable',error);
+  traceEnabled = traceToggle.checked = false;
+  traceToggle.disabled = true;
+  setStatus('GPU tracing unavailable · studio renderer active');
+}
 const clock = new THREE.Clock();
 controls.autoRotate = false;
 controls.autoRotateSpeed = 0.22;
@@ -602,23 +624,29 @@ controls.addEventListener('start', () => {
   lastCameraInteraction = performance.now();
 });
 controls.addEventListener('change', () => {
+  tracer?.updateCamera();
   if (!userIsInteracting && !cameraTransition && !controls.autoRotate) lastCameraInteraction = performance.now();
 });
 controls.addEventListener('end', () => {
   userIsInteracting = false;
   lastCameraInteraction = performance.now();
 });
+function activePose(group) {
+  if (focus === 'pocket') return targetPose.pocket;
+  return group === focus ? targetPose[group] : 0;
+}
 function frame() {
   requestAnimationFrame(frame);
   const delta = Math.min(clock.getDelta(), 0.05);
   let refitAfterAnimation = false;
   if (mixer) {
     for (const group of Object.keys(pose)) {
-      pose[group] += (targetPose[group] - pose[group]) * (1 - Math.exp(-delta * 5.5));
-      if (Math.abs(targetPose[group] - pose[group]) < 0.0003) {
-        const justSettled = pose[group] !== targetPose[group];
-        pose[group] = targetPose[group];
-        if (justSettled && group === focus) refitAfterAnimation = true;
+      const target = activePose(group);
+      pose[group] += (target - pose[group]) * (1 - Math.exp(-delta * 5.5));
+      if (Math.abs(target - pose[group]) < 0.0003) {
+        const justSettled = pose[group] !== target;
+        pose[group] = target;
+        if (justSettled && (group === focus || group === 'pocket')) refitAfterAnimation = true;
       }
       for (const action of clipsByScope[group]) action.time = pose[group] * action.getClip().duration;
     }
@@ -638,9 +666,25 @@ function frame() {
       lastCameraInteraction = performance.now();
     }
   } else if (!userIsInteracting && performance.now() - lastCameraInteraction > 2600) {
-    controls.autoRotate = true;
+    controls.autoRotate = !traceEnabled;
   }
+  if (traceEnabled) controls.autoRotate = false;
   controls.update();
+  const moving = Object.keys(pose).some(k => pose[k] !== activePose(k));
+  if (moving) traceDirty = true;
+  if (traceEnabled && tracer && !moving && !cameraTransition && !userIsInteracting && environmentTargets.has(selectedEnvironment)) {
+    try {
+      if (traceDirty) {
+        scene.updateMatrixWorld(true);
+        ground.material.matte = true;
+        tracer.setScene(scene, camera);
+        traceDirty = false;
+      }
+      tracer.renderSample();
+      traceToggle.dataset.samples = String(tracer.samples);
+      return;
+    } catch (error) { disableTracing(error); }
+  }
   composer.render();
 }
 frame();
