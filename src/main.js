@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
@@ -133,7 +133,7 @@ function loadEnvironment(id) {
     return Promise.resolve(target);
   }
   if (environmentLoads.has(id)) return environmentLoads.get(id);
-  const load = new RGBELoader().loadAsync(`${basePath}environments/${lightingEnvironments[id].file}`).then(hdr => {
+  const load = new HDRLoader().loadAsync(`${basePath}environments/${lightingEnvironments[id].file}`).then(hdr => {
     hdr.mapping = THREE.EquirectangularReflectionMapping;
     const target = pmrem.fromEquirectangular(hdr);
     hdr.dispose();
@@ -347,10 +347,12 @@ function fitFocusedView(animate = false) {
   if (currentBounds.isEmpty()) return;
   const center = currentBounds.getCenter(new THREE.Vector3());
   const radius = currentBounds.getBoundingSphere(new THREE.Sphere()).radius;
-  const distance = Math.max(radius * 3.2, 0.09);
+  const fitDistance = radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2)) * 1.1;
+  const distance = Math.max(fitDistance, 0.09);
   controls.minDistance = Math.max(radius * 1.15, 0.03);
   controls.maxDistance = Math.max(radius * 8, 0.35);
-  const destination = center.clone().add(new THREE.Vector3(0.21, 0.14, 0.94).normalize().multiplyScalar(distance));
+  const viewSide = focus === 'pocket' ? 1 : -1;
+  const destination = center.clone().add(new THREE.Vector3(0.12, 0.08, viewSide * 0.99).normalize().multiplyScalar(distance));
   if (animate && modelRoot) {
     cameraTransition = {
       fromPosition: camera.position.clone(),
@@ -500,8 +502,38 @@ try {
   gbRoot = assemblyRoots.find(root => root.name.startsWith('GB_cartridge_'));
   for (const cartRoot of [gbaRoot, gbRoot]) {
     if (!cartRoot) continue;
-    cartRoot.rotation.y += Math.PI;
     cartRoot.scale.setScalar(0.9);
+  }
+  const normalizedNodeName = name => name.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const findModelNode = name => {
+    const target = normalizedNodeName(name);
+    let match = null;
+    modelRoot.traverse(node => {
+      if (!match && normalizedNodeName(node.name) === target) match = node;
+    });
+    return match;
+  };
+  const wrapWebsiteParts = (names, wrapperName, depthOffset, verticalOffset = 0) => {
+    const nodes = names.map(findModelNode).filter(Boolean);
+    if (!nodes.length) return;
+    const parent = nodes[0].parent;
+    if (!parent) return;
+    const siblings = nodes.filter(node => node.parent === parent);
+    if (!siblings.length) return;
+    const wrapper = new THREE.Group();
+    wrapper.name = wrapperName;
+    wrapper.position.set(0, depthOffset, verticalOffset);
+    parent.add(wrapper);
+    for (const node of siblings) {
+      parent.remove(node);
+      wrapper.add(node);
+    }
+  };
+  // The GLB's GB print was exported through the center of the shell. Move it to
+  // the front surface, and seat the coin cell and its tabs against the PCB back.
+  if (gbRoot) {
+    wrapWebsiteParts(['GB printed label'], 'Website GB label surface adjustment', -2.8);
+    wrapWebsiteParts(['GB CR1616 cell', 'GB CR1616 jacket', 'GB negative battery tab', 'GB positive battery tab'], 'Website GB battery board mount', 1.2, -10.5);
   }
   modelRoot.traverse(node => {
     if (!node.isMesh) return;
