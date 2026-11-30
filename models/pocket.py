@@ -350,7 +350,9 @@ def cover_blank(inset):
     return blank
 cover=cover_blank(0).cut(cover_blank(skin))
 # Cartridge mouth opens horizontally across the cover's top return.
-cover=cover.cut(box(0,11.6,-15.73,60.05,20.05,11,.6))
+# The cover spans the socket. Only its top return opens to receive the cart.
+socket_face_z = cover_bottom + .79
+cover=cover.cut(box(0,11.6,socket_face_z-.07,60.08,20.05,12,.60))
 for xx in [-31.55,31.55]:
     for yy in [-63.73,-2.52]:
         cover=cover.fuse(ring(xx,yy,cover_bottom+.45,2.55,1.22,lip-cover_bottom-.55))
@@ -373,55 +375,103 @@ logo=logo.fuse(cyl(-4.55,ycoord(208.4),-16.2,3.17,.32))
 cover=cover.fuse(logo.translate((0,0,cover_offset)))
 # The original-style link plug straddles the front rim and the return of the cover.
 cover=cover.cut(link_profile(link_mouth-.1,2.55,.12)).cut(link_clearance)
-# U profile links both shoulder switches while leaving the cartridge mouth open.
-bridge=box(0,.18,-8.9,81,2.15,.85,.5)
-for s in [-1,1]:bridge=bridge.fuse(box(s*37,8.9,-8.9,7,19.25,.85,.65))
-
+# The plastic-unit photo shows a horizontal switch daughterboard with a low
+# crossbar, two broad ears and holes surrounding the cover screw posts.
+bridge=box(0,-1.40,-8.9,81.1,5.15,.85,.9)
+for side in (-1,1):
+    bridge=bridge.fuse(box(side*35.62,4.50,-8.9,9.86,15.80,.85,1.02))
+    bridge=bridge.fuse(cyl(side*31.55,-2.52,-8.9,3.65,.85))
+    bridge=bridge.cut(cyl(side*31.55,-2.52,-9.1,2.75,1.53))
+    for xx,yy in [(38.55,1.0),(38.55,6.7),(33.42,3.75)]:
+        bridge=bridge.cut(cyl(side*xx,yy,-9.1,.50,1.53))
 cover=cover.cut(bridge)
-add('Ribbed battery cover',cover,'Smoke','Cover')
 add('Li-ion battery pack',box(0,-33,-13.73,75,49.1,8.27,1.45),'Graphite','Battery')
 add('Battery label',box(0,-32.5,-13.78,70.8,44.7,.048,.85),'Graphite','Battery')
 add('Battery flex tail',box(-10,-61.31,-8.8,6.7,7.45,.25,.6),'Flex','Battery')
 # Rear plastic teardown: socket spans about two-thirds of the shell width.
 # The leading cartridge edge seats in a top-entry channel above the pin tails.
-cartridge=box(0,11.2,-15.7,59.6,19.0,14.97,.55)
+# In the teardown the moulding has a tapered entrance face, a recessed
+# central panel, raised end cheeks and a heavier transverse heel. The outer
+# face clears the removable cover while the insertion channel stays fixed.
+cartridge=box(0,11.2,socket_face_z+.04,59.6,19.0,-.73-(socket_face_z+.04),.52)
 cartridge=cartridge.cut(box(0,16,-14.55,58.2,17.0,9.21,.28))
-# Relief under the heel carries the solder tails.
 cartridge=cartridge.cut(box(0,4.58,-8.2,48,6.3,7.5,.15))
-# The mouth has a recessed upper face between two end cheeks, a cross-rib
-# above the heel and fine molding grooves below it (plastic teardown).
-cartridge=cartridge.cut(box(0,16.05,-15.76,54.9,9.65,.49,.26))
-cartridge=cartridge.cut(box(0,10.61,-15.76,55.1,.56,.76,.20))
+def socket_relief(points, width):
+    return cq.Workplane('YZ').workplane(offset=-width/2).polyline(points).close().extrude(width).val()
+face=socket_face_z+.04
+cartridge=cartridge.cut(socket_relief([(8.0,face-.1),(21.0,face-.1),
+    (21.0,face+.32),(18.9,face+.14),(14.1,face+.14),(11.95,face+.25),(8.0,face+.25)],55.15))
 for pin in range(32):
     cx=(pin-15.5)*1.5/CALIBRATION
-    cartridge=cartridge.cut(box(cx,4.0,-15.76,.32,3.55,.34,.14))
-for sign in [-1,1]:
-    clip=box(sign*28.62,17.48,-15.68,1.45,5.15,.25,.20)
+    cartridge=cartridge.cut(box(cx,2.68,face-.03,.34,1.98,.29,.14))
+for sign in (-1,1):
+    clip=box(sign*28.65,17.6,face+.02,1.18,4.42,.22,.13)
+    clip=clip.cut(box(sign*28.65,18.2,face-.02,.51,1.20,.34,.12))
     cartridge=cartridge.cut(clip)
     add(('Left' if sign<0 else 'Right')+' socket retainer',clip,'Nickel','Logic board')
-add('Cartridge connector',cartridge,'Graphite','Logic board')
+# Formed contact springs enter below the PCB and wipe its fingers as the
+# cartridge seats. Preserve the registered contact height at the crown.
+beams=[]
 for i in range(32):
     cx=(i-15.5)*1.5/CALIBRATION
+    beam_profile=[(1.77,-8.14),(6.53,-8.14),(7.20,-8.37),(7.75,-8.36),
+                  (8.84,-7.91),(9.08,-7.86),(9.55,-7.86),(10.38,-8.06),
+                  (10.30,-8.31),(9.49,-8.12),(9.13,-8.12),(8.92,-8.17),
+                  (7.81,-8.62),(7.14,-8.64),(6.48,-8.40),(1.77,-8.40)]
+    wire=cq.Workplane('YZ').workplane(offset=cx-.275)
+    beam=wire.polyline(beam_profile).close().extrude(.55).val()
     tail=box(cx,.86,-2.95,.56,1.68,2.22,.08)
-    leaf=box(cx,8.9,-8.14,.55,2.96,.28,.12)
-    add(f'Cart contact {i+1:02}',tail.fuse(box(cx,1.84,-8.13,.55,.33,5.39,.07)).fuse(
-        box(cx,4.88,-8.14,.55,6.30,.28,.07)).fuse(leaf),'Gold','Logic board')
+    riser=box(cx,1.84,-8.39,.55,.33,5.65,.07)
+    contact=beam.fuse(riser).fuse(tail)
+    beams.append(contact)
+cartridge=cartridge.cut(cq.Compound.makeCompound(beams))
+add('Cartridge connector',cartridge,'Graphite','Logic board')
+for i,contact in enumerate(beams):
+    add(f'Cart contact {i+1:02}',contact,'Gold','Logic board')
 add('Shoulder switch PCB',bridge,'PCB','Rear switches')
+# Intersect the rear elevation and the orthogonal side elevation of the cap.
+# The SVG supplies only the top/outside of the side profile as part of a
+# longer silhouette. Close it with the adjoining cap/cover seam in that view.
+rear_key=path_solid('M467.51,166.73',cover_bottom,12,584.37)
+side_outline=('M24.49,151.84v-1.95c0-.75-.61-1.36-1.36-1.36H7.1'
+              'c-3.77,0-6.82,3.05-6.82,6.82v9.96c0,.76.62,1.38,1.38,1.38'
+              'h19.01c2.11,0,3.82-1.71,3.82-3.82Z')
+paths.append(side_outline)
+side_key=path_solid('M24.49,151.84',0,90,.28).rotate((0,0,0),(0,1,0),-90).translate((45,0,cover_bottom))
+key_blank=rear_key.intersect(side_key)
 for side,label in [(-1,'L'),(1,'R')]:
-    xx=side*36.05
-    add(label+' tact switch',box(xx,17.28,-9.71,3.35,2.42,.81,.28),'Nickel','Rear switches')
-    cap=box(xx,17.28,-15.85,10.75,6.65,6.0,1.42)
-    cap=cap.cut(box(xx,17.28,-12.55,7.9,4.05,3,.85))
-    cap=cap.fuse(cyl(xx,17.28,-12.7,1.02,3.35))
-    # A compression spring and two guide legs travel with the cap carrier.
-    spring_wire=cq.Wire.makeHelix(.56,2.25,1.55)
-    spring=(cq.Workplane('XZ').center(1.55,0).circle(.13).sweep(cq.Workplane(obj=spring_wire))
-            .val().translate((xx,17.28,-12.4)))
+    xx=side*36.15
+    axis_z=-11.38
+    cap=key_blank if side<0 else key_blank.mirror('YZ')
+    # The downward-facing opening, central stem and paired hooked cheeks
+    # are visible on the loose plastic cap. Their hidden depths are estimates.
+    cap=cap.cut(box(xx,12.70,axis_z-2.40,7.65,9.70,4.80,.28))
+    stem=cyl(xx,11.38,axis_z,.95,6.30,(0,1,0))
+    cap=cap.fuse(stem)
+    for off in (-3.5,3.5):
+        leg=box(xx+off,13.35,axis_z-1.88,.92,6.10,3.76,.20)
+        hook=box(xx+off-(.30 if off>0 else -.30),10.61,axis_z-1.88,1.28,.62,3.76,.14)
+        cap=cap.fuse(leg).fuse(hook)
+    # An edge-actuated switch is mounted below the stem. Preserve a pair
+    # of visible solder feet and a central plunger directed towards the cap.
+    switch=box(xx,8.25,-12.05,5.74,3.67,3.15,.38)
+    switch=switch.fuse(box(xx,10.59,axis_z-.64,2.06,1.14,1.28,.17))
+    for off in (-2.89,2.89):
+        switch=switch.fuse(box(xx+off,8.25,-9.26,.94,2.17,.36,.10))
+    add(label+' tact switch',switch,'Nickel','Rear switches')
+    # The return spring surrounds the stem along the longitudinal button stroke.
+    # A fixed spring seat bears on the inside of the cover. Its bore
+    # clears the stem throughout the approach to the switch.
+    seat=cyl(xx,11.47,axis_z,2.19,.585,(0,1,0)).cut(cyl(xx,11.43,axis_z,1.12,.69,(0,1,0)))
+    web=box(xx,11.76,cover_bottom+skin-.12,1.80,.50,axis_z-1.6-(cover_bottom+skin-.12),.08)
+    cover=cover.fuse(web).fuse(seat)
+    helix=cq.Wire.makeHelix(.64,5.20,1.65)
+    spring=(cq.Workplane('XZ').center(1.65,0).circle(.145).sweep(cq.Workplane(obj=helix))
+            .val().rotate((0,0,0),(1,0,0),-90).translate((xx,12.20,axis_z)))
     add(label+' return spring',spring,'Nickel','Shoulders')
-    for off in [-3.52,3.52]:
-        cap=cap.fuse(box(xx+off,17.28,-12.7,1.22,2.15,4.0,.24))
-    cap=cap.cut(bridge).cut(box(xx,17.28,-9.71,3.35,2.42,.81,.28))
     add(label+' shoulder',cap,'Smoke','Shoulders')
+    cover=cover.cut(cap.fuse(cap.translate((0,-.45,0)))).cut(switch).cut(spring)
+add('Ribbed battery cover',cover,'Smoke','Cover')
 for xx in [-31.55,31.55]:
     for yy in [-63.73,-2.52]:
         head_z=cover_bottom+head_recess

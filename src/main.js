@@ -327,6 +327,7 @@ const whiteResin = new THREE.Color(0xffffff);
 let selectedMaterial = 'smoke';
 let selectedFamily = 'transparent';
 let pocketShellMaterials = [];
+const whiteSilkscreen = { value: false };
 let modelRoot;
 let modelGroup;
 let mixer;
@@ -465,6 +466,7 @@ const familyButtons = [...document.querySelectorAll('[data-family]')];
 const materialSwatches = document.querySelector('#material-swatches');
 function applyPocketMaterial(material) {
   selectedMaterial = material.id;
+  whiteSilkscreen.value = selectedFamily === 'standard' && material.id === 'white';
   lastSwatch.set(selectedFamily, material.id);
   const clearPlastic = selectedFamily === 'transparent';
   for (const shell of pocketShellMaterials) {
@@ -618,10 +620,13 @@ try {
             alphaTest: 0.5, side: THREE.DoubleSide,
           });
           ink.onBeforeCompile = shader => {
+            shader.uniforms.whiteSilkscreen = whiteSilkscreen;
+            shader.fragmentShader = 'uniform bool whiteSilkscreen;\n' + shader.fragmentShader;
             shader.fragmentShader = shader.fragmentShader.replace('#include <alphamap_fragment>',
               `float windowCoverage = texture2D(alphaMap, vAlphaMapUv).r;
                diffuseColor.a *= 1.0 - windowCoverage;
-               diffuseColor.rgb = max(vec3(0.0), diffuseColor.rgb - vec3(windowCoverage));`);
+               vec3 inkColor = max(vec3(0.0), diffuseColor.rgb - vec3(windowCoverage));
+               diffuseColor.rgb = whiteSilkscreen ? mix(vec3(0.88, 0.89, 0.90), vec3(0.30), clamp(inkColor.g * 2.0, 0.0, 1.0)) : inkColor;`);
           };
           return ink;
         }

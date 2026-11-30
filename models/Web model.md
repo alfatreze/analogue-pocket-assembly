@@ -4,7 +4,7 @@ Load **Analogue Pocket.glb** for the assembled device with the GBA cartridge and
 
 ## Drive the LCD
 
-The node with `extras.role = "interactive_screen"` owns the LCD. Only its front primitive uses the material `LCD_CONTENT`. UV set 0 spans the full active rectangle. The separate `Cover glass` node carries the black printed border. A renderer with glTF transmission support displays content through the center of the glass.
+The node with `extras.role = "interactive_screen"` owns the LCD. Only its front primitive uses the material `LCD_CONTENT`. UV set 0 spans the full active rectangle. The separate `Cover glass` node carries the printed border. The downloadable smoke model uses black ink. In the web viewer, Original White switches to white ink and every other finish uses black. The LCD and the clear aperture share the same alignment across finishes. A renderer with glTF transmission support displays content through the center of the glass.
 
 For Three.js, apply your existing canvas to the LCD primitive after loading the GLB. An unlit material keeps the canvas brightness independent of the scene lighting.
 
@@ -37,7 +37,7 @@ Each control node has `extras.role = "button"` and a stable `extras.control` val
 | Side | Power, Volume up, Volume down |
 | Shoulder | L shoulder, R shoulder |
 
-Store the rest transform for each button. For a face or system key, subtracting 0.45 from its parent-local Y position gives a 0.45 mm inward press with the shipped hierarchy. Tilt the D-pad around its centered origin. Side and shoulder buttons have different travel directions.
+Store the rest transform for each button. For a face or system key, subtracting 0.45 from its parent-local Y position gives a 0.45 mm inward press with the shipped hierarchy. Tilt the D-pad around its centered origin. Both shoulder caps press toward the bottom of the device. Their `extras.pressAxis` is +Z in parent-local space. A translation of 0.20 local units moves the cap 0.20 mm toward its switch from the assembled rest pose. This is the approach checked in CAD. The full switch travel and spring stiffness are estimates.
 
 ## Swap the media
 
@@ -65,6 +65,8 @@ In Blender, enable the **Night Signal • GB cartridge** collection in both the 
 ## Website and separate accessories
 
 The viewer loads the Pocket body, Kestrel Run and Night Signal from separate GLBs. The microSD remains available as a standalone model. Each uses the same registered coordinate system. When combining the scenes, keep a single millimetre-to-metre transform per mesh. The accessory folders also include standalone STEP, SolidCraft and Blender files.
+
+On the assembled Pocket, the battery cover hides the broad rear face of the cartridge connector. Removing the cover reveals the connector and the U-shaped board carrying the two shoulder switches. Each hollow shoulder cap has its own actuator stem and return spring.
 
 The assembled Kestrel Run STEP spans 60 × 35 × 9 mm including the pull lip. The modeled connector mouth overlaps 12.72 mm of the insertion axis, leaving about 0.93 mm to the channel floor. Those seating depths are visual estimates. The GBA envelope agrees with the [cartridge tray designer’s dimensions](https://github.com/gabuz0me/gb-box-template).
 

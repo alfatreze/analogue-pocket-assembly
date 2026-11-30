@@ -12,6 +12,12 @@ Open the Blender scene for materials and animation. Frame 1 seats the components
 
 ![Night Signal cartridge layers](models/Game%20Boy/Game%20Boy%20Game%20Pak%20preview.png)
 
+## Rear controls and cartridge slot
+
+The shoulder caps, return springs and switches are separate parts. The upper edge of the battery cover forms the rear lip of the cartridge opening. The preview shows the opening from above with both cartridges removed.
+
+![Clear-smoke Pocket shoulder caps and empty cartridge slot](models/Rear%20assembly%20preview.png)
+
 ## CAD source
 
 The two Python construction scripts target CadQuery 2.8. The Pocket script also requires fontTools and the original dimensioned outline SVG in a sibling research directory. That external input is required only to regenerate the Pocket STEP. Internal dimensions are visual estimates.
