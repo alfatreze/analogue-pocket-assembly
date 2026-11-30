@@ -58,6 +58,7 @@ const ambientOcclusion = new GTAOPass(scene, camera, 1, 1, undefined, {
 ambientOcclusion.blendIntensity = 0.9;
 composer.addPass(ambientOcclusion);
 const smaaPass = new SMAAPass(1, 1);
+smaaPass.enabled = false;
 composer.addPass(smaaPass);
 composer.addPass(new OutputPass());
 
@@ -66,6 +67,8 @@ scene.add(hemisphere);
 const keyLight = new THREE.DirectionalLight(0xfff6e8, 2.4);
 keyLight.position.set(-0.16, 0.40, 0.23);
 keyLight.castShadow = true;
+keyLight.shadow.autoUpdate = false;
+keyLight.shadow.needsUpdate = true;
 keyLight.shadow.mapSize.set(2048, 2048);
 keyLight.shadow.camera.near = 0.01;
 keyLight.shadow.camera.far = 1.2;
@@ -137,6 +140,27 @@ const lightingEnvironments = {
 const environmentTargets = new Map();
 const environmentLoads = new Map();
 let selectedEnvironment = 'studio';
+function captureStudioEnvironment(hdr) {
+  const rig = new THREE.Scene();
+  rig.background = hdr;
+  const plane = new THREE.PlaneGeometry();
+  const diffuser = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 3.15, 3.05), toneMapped: false });
+  // A broad key and a narrow strip give the molded edges distinct reflections at grazing angles.
+  for (const [x, y, z, width, height] of [[-3, 3, 2, 2.4, 1.4], [3, 1, -2, 0.45, 3.2]]) {
+    const panel = new THREE.Mesh(plane, diffuser);
+    panel.position.set(x, y, z);
+    panel.scale.set(width, height, 1);
+    panel.lookAt(0, 0, 0);
+    rig.add(panel);
+  }
+  try {
+    return pmrem.fromScene(rig, 0);
+  } finally {
+    plane.dispose();
+    diffuser.dispose();
+    hdr.dispose();
+  }
+}
 function loadEnvironment(id) {
   if (environmentTargets.has(id)) {
     const target = environmentTargets.get(id);
@@ -146,7 +170,7 @@ function loadEnvironment(id) {
   if (environmentLoads.has(id)) return environmentLoads.get(id);
   const load = new HDRLoader().loadAsync(`${basePath}environments/${lightingEnvironments[id].file}`).then(hdr => {
     hdr.mapping = THREE.EquirectangularReflectionMapping;
-    const target = { texture: hdr };
+    const target = id === 'studio' ? captureStudioEnvironment(hdr) : { texture: hdr };
     environmentTargets.set(id, target);
     if (selectedEnvironment === id) scene.environment = target.texture;
     return target;
@@ -224,7 +248,7 @@ document.querySelectorAll('[data-quality]').forEach(button => {
 setQuality('balanced');
 document.querySelector('#antialias-toggle').addEventListener('change', event => {
   const enabled = event.currentTarget.checked;
-  smaaPass.enabled = enabled;
+  smaaPass.enabled = enabled && focus !== 'pocket';
   for (const target of [composer.renderTarget1, composer.renderTarget2, reflectionPass?.beautyRenderTarget]) {
     if (target) {
       target.dispose();
@@ -406,10 +430,12 @@ function applyVisibility(animate = false) {
       root.visible = focus === 'gba' ? isGba : isGb;
     }
   }
+  keyLight.shadow.needsUpdate = true;
   fitFocusedView(animate);
 }
 function setFocus(next) {
   focus = next;
+  smaaPass.enabled = focus !== 'pocket' && document.querySelector('#antialias-toggle').checked;
   updateDownloads();
   if (next === 'gba' || next === 'gb') currentCart = next;
   applyVisibility(true);
@@ -541,8 +567,11 @@ async function startScreenSlideshow(lcd) {
     const texture = await loader.loadAsync(url);
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.flipY = false;
-    texture.anisotropy = anisotropy;
-    texture.minFilter = THREE.LinearMipmapLinearFilter;
+    // Keep each source LCD pixel discrete during magnification and minification.
+    texture.generateMipmaps = false;
+    texture.magFilter = THREE.NearestFilter;
+    texture.minFilter = THREE.NearestFilter;
+    texture.anisotropy = 1;
     return { title, texture };
   }));
   lcd.color.setScalar(0.012);
@@ -614,7 +643,7 @@ try {
           // A parallel cover over a flat LCD adds a reflection to the directly visible pixels.
           // Sampling the rough-transmission framebuffer here blurred the lettering twice.
           return new THREE.MeshPhysicalMaterial({
-            name: source.name, color: 0x000000, roughness: 0.035, ior: 1.5,
+            name: source.name, color: 0x000000, roughness: 0, ior: 1.5,
             transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
             opacity: 0.6, side: THREE.FrontSide,
           });
@@ -705,10 +734,10 @@ traceToggle.addEventListener('change', async () => {
       if (!traceToggle.checked) return;
       const selects = [];
       modelRoot.traverse(node => {
-        if (node.isMesh && (node.material.isMeshPhysicalMaterial || node.material.metalness > 0.4)) selects.push(node);
+        if (node.isMesh && node.material.name !== 'Optical cover glass' && (node.material.isMeshPhysicalMaterial || node.material.metalness > 0.4)) selects.push(node);
       });
       reflectionPass = new SSRPass({renderer, scene, camera, selects, bouncing:false});
-      reflectionPass.beautyRenderTarget.samples = smaaPass.enabled ? msaaSamples : 0;
+      reflectionPass.beautyRenderTarget.samples = document.querySelector('#antialias-toggle').checked ? msaaSamples : 0;
       reflectionPass.resolutionScale = 0.5;
       reflectionPass.maxDistance = 0.085;
       reflectionPass.thickness = 0.0012;
@@ -773,6 +802,7 @@ function frame() {
   if (mixer) {
     for (const group of Object.keys(pose)) {
       const target = activePose(group);
+      if (pose[group] !== target) keyLight.shadow.needsUpdate = true;
       pose[group] += (target - pose[group]) * (1 - Math.exp(-delta * 5.5));
       if (Math.abs(target - pose[group]) < 0.0003) {
         const justSettled = pose[group] !== target;
