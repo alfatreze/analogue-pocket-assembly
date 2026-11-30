@@ -451,7 +451,13 @@ side_outline=('M24.49,151.84v-1.95c0-.75-.61-1.36-1.36-1.36H7.1'
               'h19.01c2.11,0,3.82-1.71,3.82-3.82Z')
 paths.append(side_outline)
 side_key=path_solid('M24.49,151.84',0,90,.28).rotate((0,0,0),(0,1,0),-90).translate((45,0,cover_bottom))
-key_blank=rear_key.intersect(side_key)
+# Continue the cover's XZ cross-section through the shoulder openings.
+# The two side fillets share the cover's radius, center and tangent planes.
+key_envelope=box((xmin+xmax)/2,16,cover_bottom,xmax-xmin,28,lip-cover_bottom)
+roll_edges=[e for e in key_envelope.Edges()
+            if abs(e.Center().z-cover_bottom)<1e-6 and abs(e.Length()-28)<1e-6]
+key_envelope=key_envelope.fillet(cover_roll,roll_edges)
+key_blank=rear_key.intersect(side_key).intersect(key_envelope)
 for side,label in [(-1,'L'),(1,'R')]:
     xx=side*36.15
     axis_z=-11.38
