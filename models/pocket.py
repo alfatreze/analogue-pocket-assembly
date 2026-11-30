@@ -408,7 +408,20 @@ for sign in (-1,1):
     clip=box(sign*28.65,17.6,face+.02,1.18,4.42,.22,.13)
     clip=clip.cut(box(sign*28.65,18.2,face-.02,.51,1.20,.34,.12))
     cartridge=cartridge.cut(clip)
-    add(('Left' if sign<0 else 'Right')+' socket retainer',clip,'Nickel','Logic board')
+    side_name='Left' if sign<0 else 'Right'
+    add(side_name+' socket retainer',clip,'Nickel','Logic board')
+    # The empty mouth in the plastic rear photograph shows two rounded
+    # metal loops within rectangular openings, about 26 mm apart.
+    mouth_x=sign*13.1
+    window=box(mouth_x,19.58,face-.30,7.60,2.40,.98,.14)
+    cartridge=cartridge.cut(window)
+    loop_path=(cq.Workplane('XY').moveTo(-3.12,18.19).lineTo(-3.12,19.65)
+               .radiusArc((-2.51,20.26),.61).lineTo(2.51,20.26)
+               .radiusArc((3.12,19.65),.61).lineTo(3.12,18.19).wire())
+    mouth_loop=(cq.Workplane('XZ',origin=(-3.12,18.19,0)).circle(.23).sweep(loop_path)
+                .val().translate((mouth_x,0,face+.16)))
+    cartridge=cartridge.cut(mouth_loop)
+    add(side_name+' cartridge mouth loop',mouth_loop,'Gold','Logic board')
 # Formed contact springs enter below the PCB and wipe its fingers as the
 # cartridge seats. Preserve the registered contact height at the crown.
 beams=[]
