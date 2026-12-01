@@ -62,11 +62,18 @@
 
           <div class="control-block">
             <div class="control-title"><span>LIGHTING ENVIRONMENT</span><span class="control-value" id="environment-value">STUDIO</span></div>
-            <div class="segmented environment-segments" role="group" aria-label="Choose lighting environment">
-              <button type="button" class="segment is-active" data-environment="studio" aria-pressed="true">Studio</button>
-              <button type="button" class="segment" data-environment="neon" aria-pressed="false">Neon</button>
-              <button type="button" class="segment" data-environment="sunset" aria-pressed="false">Sunset</button>
-            </div>
+            <label class="select-control">
+              <span class="sr-only">Choose lighting environment</span>
+              <select id="environment-select">
+                <option value="studio">Studio — neutral product light</option>
+                <option value="neon">Neon — violet and cyan</option>
+                <option value="sunset">Sunset — warm daylight</option>
+                <option value="stripbox">Stripbox — raking edge light</option>
+                <option value="window">Window — architectural daylight</option>
+                <option value="overcast">Overcast — soft outdoor light</option>
+              </select>
+              <span class="select-chevron" aria-hidden="true">⌄</span>
+            </label>
             <p class="environment-caption" id="environment-caption">Soft neutral product light</p>
           </div>
 

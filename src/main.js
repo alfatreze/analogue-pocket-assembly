@@ -48,14 +48,14 @@ let reflectionPass;
 const beautyPass = new RenderPass(scene, camera);
 composer.addPass(beautyPass);
 const ambientOcclusion = new GTAOPass(scene, camera, 1, 1, undefined, {
-  radius: 0.0035,
+  radius: 0.0045,
   distanceExponent: 1.25,
-  thickness: 0.002,
-  distanceFallOff: 0.12,
-  scale: 1.15,
+  thickness: 0.0025,
+  distanceFallOff: 0.16,
+  scale: 1.35,
   samples: 16,
 });
-ambientOcclusion.blendIntensity = 0.33;
+ambientOcclusion.blendIntensity = 0.5;
 composer.addPass(ambientOcclusion);
 const smaaPass = new SMAAPass(1, 1);
 smaaPass.enabled = false;
@@ -110,6 +110,7 @@ const lightingEnvironments = {
     key: '#fff6e8', keyPower: 2.4,
     cool: '#c6d8ff', coolPower: 0.48,
     soft: '#f2eee7', softPower: 0.16,
+    keyPosition: [-0.16, 0.40, 0.23], coolPosition: [0.24, 0.10, -0.22], softPosition: [0.06, -0.18, 0.18],
   },
   neon: {
     title: 'Neon',
@@ -122,6 +123,7 @@ const lightingEnvironments = {
     key: '#ff9bd7', keyPower: 1.55,
     cool: '#74c8ff', coolPower: 1.2,
     soft: '#9bffd4', softPower: 0.52,
+    keyPosition: [-0.30, 0.10, 0.12], coolPosition: [0.28, 0.24, -0.24], softPosition: [0.04, -0.20, 0.22],
   },
   sunset: {
     title: 'Sunset',
@@ -134,6 +136,46 @@ const lightingEnvironments = {
     key: '#ffbd83', keyPower: 2.55,
     cool: '#9cbaff', coolPower: 0.36,
     soft: '#ffd281', softPower: 0.48,
+    keyPosition: [-0.34, 0.12, -0.06], coolPosition: [0.18, 0.28, 0.26], softPosition: [0.12, -0.12, 0.20],
+  },
+  stripbox: {
+    title: 'Stripbox',
+    caption: 'Hard raking highlight across molded edges',
+    file: 'ferndale-studio-08.hdr',
+    rotation: 2.25,
+    intensity: 1.12,
+    exposure: 0.78,
+    sky: '#f1e7d8', ground: '#18191b', hemi: 0.18,
+    key: '#fff2db', keyPower: 3.25,
+    cool: '#aebeff', coolPower: 0.22,
+    soft: '#ffc99d', softPower: 0.12,
+    keyPosition: [-0.42, 0.05, 0.04], coolPosition: [0.30, 0.04, -0.28], softPosition: [0.10, -0.24, 0.10],
+  },
+  window: {
+    title: 'Window',
+    caption: 'Directional morning light through an interior opening',
+    file: 'vulture-hide.hdr',
+    rotation: -1.65,
+    intensity: 0.96,
+    exposure: 0.84,
+    sky: '#e8eef5', ground: '#332b25', hemi: 0.28,
+    key: '#ffe0b5', keyPower: 2.85,
+    cool: '#b8d5ff', coolPower: 0.38,
+    soft: '#d6be9e', softPower: 0.18,
+    keyPosition: [0.38, 0.32, 0.08], coolPosition: [-0.24, 0.02, -0.26], softPosition: [-0.04, -0.22, 0.18],
+  },
+  overcast: {
+    title: 'Overcast',
+    caption: 'Broad cool skylight with gentle grounding shadows',
+    file: 'overcast-soil.hdr',
+    rotation: 0.1,
+    intensity: 1.18,
+    exposure: 0.92,
+    sky: '#d9e3e7', ground: '#34302d', hemi: 0.72,
+    key: '#e7f2f5', keyPower: 0.82,
+    cool: '#c9dce6', coolPower: 0.48,
+    soft: '#d8d1c6', softPower: 0.34,
+    keyPosition: [0.02, 0.48, 0.04], coolPosition: [-0.30, 0.16, -0.16], softPosition: [0.26, -0.04, 0.22],
   },
 };
 const environmentTargets = new Map();
@@ -169,7 +211,8 @@ function loadEnvironment(id) {
   if (environmentLoads.has(id)) return environmentLoads.get(id);
   const load = new HDRLoader().loadAsync(`${basePath}environments/${lightingEnvironments[id].file}`).then(hdr => {
     hdr.mapping = THREE.EquirectangularReflectionMapping;
-    const target = id === 'studio' ? captureStudioEnvironment(hdr) : { texture: hdr };
+    const target = id === 'studio' ? captureStudioEnvironment(hdr) : pmrem.fromEquirectangular(hdr);
+    if (id !== 'studio') hdr.dispose();
     environmentTargets.set(id, target);
     if (selectedEnvironment === id) scene.environment = target.texture;
     return target;
@@ -180,12 +223,9 @@ function loadEnvironment(id) {
 function setLightingEnvironment(id) {
   selectedEnvironment = id;
   const preset = lightingEnvironments[id];
-  document.querySelectorAll('[data-environment]').forEach(button => {
-    const active = button.dataset.environment === id;
-    button.classList.toggle('is-active', active);
-    button.setAttribute('aria-pressed', String(active));
-    button.setAttribute('aria-busy', String(active && !environmentTargets.has(id)));
-  });
+  const environmentSelect = document.querySelector('#environment-select');
+  environmentSelect.value = id;
+  environmentSelect.setAttribute('aria-busy', String(!environmentTargets.has(id)));
   document.querySelector('#environment-value').textContent = preset.title.toUpperCase();
   document.querySelector('#environment-caption').textContent = preset.caption;
   scene.environmentIntensity = preset.intensity;
@@ -196,24 +236,29 @@ function setLightingEnvironment(id) {
   hemisphere.intensity = preset.hemi;
   keyLight.color.set(preset.key);
   keyLight.intensity = preset.keyPower;
+  keyLight.position.fromArray(preset.keyPosition);
+  keyLight.shadow.needsUpdate = true;
   coolFill.color.set(preset.cool);
   coolFill.intensity = preset.coolPower;
+  coolFill.position.fromArray(preset.coolPosition);
   softFill.color.set(preset.soft);
   softFill.intensity = preset.softPower;
+  softFill.position.fromArray(preset.softPosition);
   loadEnvironment(id).then(() => {
     if (selectedEnvironment === id) {
-      document.querySelectorAll('[data-environment]').forEach(button => button.setAttribute('aria-busy', 'false'));
+      environmentSelect.setAttribute('aria-busy', 'false');
     }
   }).catch(error => {
     console.error(`Unable to load ${preset.title} HDR environment`, error);
     if (selectedEnvironment === id) {
-      document.querySelectorAll('[data-environment]').forEach(button => button.setAttribute('aria-busy', 'false'));
+      environmentSelect.setAttribute('aria-busy', 'false');
+      scene.environment = environmentTargets.get('studio')?.texture ?? fallbackEnvironment.texture;
       setStatus(`${preset.title} HDR unavailable · using studio fallback`);
     }
   });
 }
-document.querySelectorAll('[data-environment]').forEach(button => {
-  button.addEventListener('click', () => setLightingEnvironment(button.dataset.environment));
+document.querySelector('#environment-select').addEventListener('change', event => {
+  setLightingEnvironment(event.currentTarget.value);
 });
 setLightingEnvironment(selectedEnvironment);
 
@@ -237,11 +282,19 @@ function setQuality(id) {
 document.querySelectorAll('[data-quality]').forEach(button => {
   button.addEventListener('click', () => setQuality(button.dataset.quality));
 });
-const occlusionStrength = { low: 0.15, medium: 0.33, high: 0.65 };
+// Vary the sampling radius as well as the final blend so the levels change the
+// reach of contact shadows, rather than looking like tiny exposure changes.
+const occlusionProfiles = {
+  low: { radius: 0.0024, thickness: 0.0016, scale: 0.9, blendIntensity: 0.16 },
+  medium: { radius: 0.0045, thickness: 0.0025, scale: 1.35, blendIntensity: 0.5 },
+  high: { radius: 0.0075, thickness: 0.004, scale: 1.8, blendIntensity: 0.92 },
+};
 const occlusionButtons = document.querySelectorAll('[data-occlusion]');
 for (const button of occlusionButtons) {
   button.addEventListener('click', () => {
-    ambientOcclusion.blendIntensity = occlusionStrength[button.dataset.occlusion];
+    const profile = occlusionProfiles[button.dataset.occlusion];
+    ambientOcclusion.updateGtaoMaterial(profile);
+    ambientOcclusion.blendIntensity = profile.blendIntensity;
     for (const option of occlusionButtons) {
       option.classList.toggle('is-active', option === button);
       option.setAttribute('aria-pressed', String(option === button));
@@ -654,11 +707,21 @@ try {
           node.castShadow = false;
           // A parallel cover over a flat LCD adds a reflection to the directly visible pixels.
           // Sampling the rough-transmission framebuffer here blurred the lettering twice.
-          return new THREE.MeshPhysicalMaterial({
+          const glass = new THREE.MeshPhysicalMaterial({
             name: source.name, color: 0x000000, roughness: 0, ior: 1.5,
             transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
             opacity: 0.6, side: THREE.FrontSide,
           });
+          // Compress the brightest HDR reflections in the additive glass layer.
+          // The LCD underneath remains independently emissive and pixel-sharp.
+          glass.onBeforeCompile = shader => {
+            shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+              float peak = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b));
+              outgoingLight /= 1.0 + peak / 0.065;
+              #include <opaque_fragment>
+            `);
+          };
+          return glass;
         }
         for (const tex of [source.map, source.normalMap, source.roughnessMap, source.metalnessMap, source.emissiveMap]) {
           if (tex?.image && tex.generateMipmaps && tex.anisotropy !== anisotropy) {
@@ -726,7 +789,7 @@ const gpuInfo = gl.getExtension('WEBGL_debug_renderer_info');
 const softwareGPU = gpuInfo && /swiftshader|llvmpipe|softpipe|software rasterizer/i.test(gl.getParameter(gpuInfo.UNMASKED_RENDERER_WEBGL));
 const traceCaption = traceToggle.parentElement.querySelector('small');
 traceToggle.disabled = !modelRoot || softwareGPU || !renderer.extensions.has('EXT_color_buffer_float');
-traceCaption.textContent = traceToggle.disabled ? 'Unavailable on this renderer' : 'Trace visible reflections during movement';
+traceCaption.textContent = traceToggle.disabled ? 'Unavailable on this renderer' : 'Reflect nearby on-screen parts in glossy surfaces';
 let measureAfter = 0;
 let measuredFrames = 0;
 function disableReflections(reason) {
@@ -737,7 +800,7 @@ function disableReflections(reason) {
 }
 traceToggle.addEventListener('change', async () => {
   if (!traceToggle.checked) {
-    disableReflections('Trace visible reflections during movement');
+    disableReflections('Reflect nearby on-screen parts in glossy surfaces');
     return;
   }
   try {
@@ -752,10 +815,13 @@ traceToggle.addEventListener('change', async () => {
       // Resolve the closely spaced cover print and LCD at oblique viewing angles.
       reflectionPass.beautyRenderTarget.depthTexture.type = THREE.UnsignedIntType;
       reflectionPass.beautyRenderTarget.samples = document.querySelector('#antialias-toggle').checked ? msaaSamples : 0;
-      reflectionPass.resolutionScale = 0.5;
-      reflectionPass.maxDistance = 0.085;
-      reflectionPass.thickness = 0.0012;
-      reflectionPass.opacity = 0.25;
+      // Keep enough resolution and ray tolerance for the narrow metal controls
+      // and molded edges to produce a visible result while the cover glass stays
+      // out of the SSR mask (avoiding a second, blurred reflection over the LCD).
+      reflectionPass.resolutionScale = 0.75;
+      reflectionPass.maxDistance = 0.16;
+      reflectionPass.thickness = 0.003;
+      reflectionPass.opacity = 0.62;
       composer.insertPass(reflectionPass, 0);
     }
     beautyPass.enabled = false;
@@ -780,7 +846,7 @@ function checkReflectionBudget(now) {
   const elapsed = now - measureAfter;
   if (elapsed < 2000) return;
   const fps = measuredFrames * 1000 / elapsed;
-  if (fps < 28) disableReflections('Studio rendering restored to maintain frame rate');
+  if (fps < 28) disableReflections('Reflections switched off to maintain frame rate');
   else traceCaption.textContent = 'Real-time reflections active';
   measureAfter = now;
   measuredFrames = 0;
