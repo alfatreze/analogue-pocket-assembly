@@ -20,7 +20,7 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.88;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.VSMShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 
 const scene = new THREE.Scene();
 const pmrem = new THREE.PMREMGenerator(renderer);
@@ -55,7 +55,7 @@ const ambientOcclusion = new GTAOPass(scene, camera, 1, 1, undefined, {
   scale: 1.15,
   samples: 16,
 });
-ambientOcclusion.blendIntensity = 0.9;
+ambientOcclusion.blendIntensity = 0.33;
 composer.addPass(ambientOcclusion);
 const smaaPass = new SMAAPass(1, 1);
 smaaPass.enabled = false;
@@ -78,8 +78,7 @@ keyLight.shadow.camera.top = 0.22;
 keyLight.shadow.camera.bottom = -0.22;
 keyLight.shadow.bias = -0.00008;
 keyLight.shadow.normalBias = 0.00012;
-keyLight.shadow.blurSamples = 8;
-keyLight.shadow.radius = 6;
+keyLight.shadow.radius = 2;
 scene.add(keyLight);
 const coolFill = new THREE.DirectionalLight(0xc6d8ff, 0.72);
 coolFill.position.set(0.24, 0.10, -0.22);
@@ -219,9 +218,9 @@ document.querySelectorAll('[data-environment]').forEach(button => {
 setLightingEnvironment(selectedEnvironment);
 
 const qualityProfiles = {
-  performance: { pixelRatio: 1, samples: 8, aoScale: 0.8, aoBlend: 0.25, shadowSize: 1024 },
-  balanced: { pixelRatio: 2, samples: 16, aoScale: 1.15, aoBlend: 0.33, shadowSize: 2048 },
-  high: { pixelRatio: 2, samples: 32, aoScale: 1.3, aoBlend: 0.4, shadowSize: 4096 },
+  performance: { pixelRatio: 1, samples: 8 },
+  balanced: { pixelRatio: 2, samples: 16 },
+  high: { pixelRatio: 2, samples: 32 },
 };
 function setQuality(id) {
   const profile = qualityProfiles[id];
@@ -232,19 +231,24 @@ function setQuality(id) {
   });
   document.querySelector('#quality-value').textContent = id.toUpperCase();
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, profile.pixelRatio));
-  ambientOcclusion.updateGtaoMaterial({ samples: profile.samples, scale: profile.aoScale });
-  ambientOcclusion.blendIntensity = profile.aoBlend;
-  if (keyLight.shadow.mapSize.width !== profile.shadowSize) {
-    keyLight.shadow.map?.dispose();
-    keyLight.shadow.map = null;
-    keyLight.shadow.mapSize.set(profile.shadowSize, profile.shadowSize);
-    keyLight.shadow.needsUpdate = true;
-  }
+  ambientOcclusion.updateGtaoMaterial({ samples: profile.samples });
   resize();
 }
 document.querySelectorAll('[data-quality]').forEach(button => {
   button.addEventListener('click', () => setQuality(button.dataset.quality));
 });
+const occlusionStrength = { low: 0.15, medium: 0.33, high: 0.65 };
+const occlusionButtons = document.querySelectorAll('[data-occlusion]');
+for (const button of occlusionButtons) {
+  button.addEventListener('click', () => {
+    ambientOcclusion.blendIntensity = occlusionStrength[button.dataset.occlusion];
+    for (const option of occlusionButtons) {
+      option.classList.toggle('is-active', option === button);
+      option.setAttribute('aria-pressed', String(option === button));
+    }
+    document.querySelector('#occlusion-value').textContent = button.dataset.occlusion.toUpperCase();
+  });
+}
 setQuality('balanced');
 document.querySelector('#antialias-toggle').addEventListener('change', event => {
   const enabled = event.currentTarget.checked;
@@ -614,10 +618,12 @@ try {
     if (node.material) {
       const refineMaterial = source => {
         if (source.name === 'Glass underside • printed aperture') {
+          node.castShadow = false;
           // The transmission mask is white over the clear window and black over the ink.
           const ink = new THREE.MeshBasicMaterial({
             name: source.name, map: source.map, alphaMap: source.transmissionMap,
             alphaTest: 0.5, side: THREE.DoubleSide,
+            polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
           });
           ink.onBeforeCompile = shader => {
             shader.uniforms.whiteSilkscreen = whiteSilkscreen;
@@ -645,6 +651,7 @@ try {
           return carrier;
         }
         if (source.name === 'Optical cover glass') {
+          node.castShadow = false;
           // A parallel cover over a flat LCD adds a reflection to the directly visible pixels.
           // Sampling the rough-transmission framebuffer here blurred the lettering twice.
           return new THREE.MeshPhysicalMaterial({
@@ -742,6 +749,8 @@ traceToggle.addEventListener('change', async () => {
         if (node.isMesh && node.material.name !== 'Optical cover glass' && (node.material.isMeshPhysicalMaterial || node.material.metalness > 0.4)) selects.push(node);
       });
       reflectionPass = new SSRPass({renderer, scene, camera, selects, bouncing:false});
+      // Resolve the closely spaced cover print and LCD at oblique viewing angles.
+      reflectionPass.beautyRenderTarget.depthTexture.type = THREE.UnsignedIntType;
       reflectionPass.beautyRenderTarget.samples = document.querySelector('#antialias-toggle').checked ? msaaSamples : 0;
       reflectionPass.resolutionScale = 0.5;
       reflectionPass.maxDistance = 0.085;
